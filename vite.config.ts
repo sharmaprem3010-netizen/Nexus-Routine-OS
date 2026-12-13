@@ -83,12 +83,19 @@ export default defineConfig(() => {
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          globIgnores: ['**/assets/aistudio/**', '**/manifest.json'],
+          globIgnores: ['**/assets/aistudio/**', '**/manifest.json', '**/privacy.html', '**/terms.html', '**/google*.html'],
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           skipWaiting: true,
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api\//],
+          navigateFallbackDenylist: [
+            /^\/api\//,
+            /^\/privacy\.html$/,
+            /^\/terms\.html$/,
+            /^\/robots\.txt$/,
+            /^\/sitemap\.xml$/,
+            /^\/google[a-f0-9]+\.html$/,
+          ],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
+import { SITE_CONFIG } from '../config/site';
 
 export interface BeforeInstallPromptEvent extends Event {
   readonly platforms?: string[];
@@ -158,14 +159,27 @@ function detectEnvironment() {
     isInIframe = true;
   }
 
-  const isDevPreviewHost = window.location.hostname.startsWith('ais-dev-');
+  const hostname = window.location.hostname;
+  const isDevPreviewHost =
+    hostname.startsWith('ais-dev-') ||
+    hostname.startsWith('ais-pre-') ||
+    hostname === 'localhost' ||
+    hostname === '127.0.0.1';
   const params = new URLSearchParams(window.location.search);
   const isInstallQueryParam = params.get('install') === '1';
 
-  const origin = window.location.origin;
-  const installUrl = `${origin}/?install=1`;
-  const scheme = window.location.protocol.replace(':', '') || 'https';
-  const androidChromeIntentUrl = `intent://${window.location.host}/?install=1#Intent;scheme=${scheme};package=com.android.chrome;end`;
+  // Always point QR codes to the published Vercel production domain when viewed inside private previews
+  const publicOrigin = isDevPreviewHost
+    ? SITE_CONFIG.url
+    : window.location.origin;
+  const publicHost = isDevPreviewHost
+    ? SITE_CONFIG.domain
+    : window.location.host;
+  const installUrl = `${publicOrigin}/?install=1`;
+  const scheme = isDevPreviewHost
+    ? 'https'
+    : window.location.protocol.replace(':', '') || 'https';
+  const androidChromeIntentUrl = `intent://${publicHost}/?install=1#Intent;scheme=${scheme};package=com.android.chrome;end`;
 
   return {
     isIOS,

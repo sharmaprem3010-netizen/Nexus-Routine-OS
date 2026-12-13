@@ -23,21 +23,6 @@ interface PWAInstallButtonProps {
   variant?: 'header' | 'sidebar' | 'banner' | 'settings' | 'gate';
 }
 
-function normalizeInstallUrl(raw: string): string {
-  const trimmed = raw.trim();
-  if (!trimmed) return '/';
-  try {
-    const withProtocol = /^https?:\/\//i.test(trimmed)
-      ? trimmed
-      : `https://${trimmed}`;
-    const parsed = new URL(withProtocol);
-    parsed.searchParams.set('install', '1');
-    return parsed.toString();
-  } catch {
-    return trimmed;
-  }
-}
-
 export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   variant = 'header',
 }) => {
@@ -50,7 +35,6 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
     isInAppBrowser,
     isMacSafari,
     isInIframe,
-    isDevPreviewHost,
     installUrl,
     androidChromeIntentUrl,
     swReady,
@@ -68,9 +52,6 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   >(isIOS ? 'ios' : isAndroid ? 'android' : isMobile ? 'android' : 'desktop');
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [installFeedback, setInstallFeedback] = useState<string | null>(null);
-  const [customQrHost, setCustomQrHost] = useState<string>(
-    () => localStorage.getItem('routineos_custom_pwa_url') || ''
-  );
 
   useEffect(() => {
     if (!showGuideModal) return;
@@ -95,9 +76,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
     return null;
   }
 
-  const qrTargetUrl = customQrHost.trim()
-    ? normalizeInstallUrl(customQrHost)
-    : installUrl;
+  const qrTargetUrl = installUrl;
 
   const handleInstallClick = async () => {
     setInstallFeedback(null);
@@ -325,32 +304,6 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                 </div>
               </div>
             </div>
-
-            {isDevPreviewHost && (
-              <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
-                <div className="flex items-start gap-1.5 text-[11px] text-amber-700 dark:text-amber-300">
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                  <span>
-                    You&apos;re in the private dev preview. For phone QR installs without login walls, paste your live deployed URL (e.g. your Vercel link) below:
-                  </span>
-                </div>
-                <input
-                  type="url"
-                  value={customQrHost}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setCustomQrHost(val);
-                    if (val.trim()) {
-                      localStorage.setItem('routineos_custom_pwa_url', val.trim());
-                    } else {
-                      localStorage.removeItem('routineos_custom_pwa_url');
-                    }
-                  }}
-                  placeholder="https://your-app.vercel.app"
-                  className="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-[11px] font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-            )}
           </div>
         )}
 
