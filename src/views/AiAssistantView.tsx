@@ -318,9 +318,20 @@ export const AiAssistantView: React.FC = () => {
         }),
       });
 
-      const data = await res.json();
+      const rawText = await res.text();
+      let data: any = null;
+      try {
+        data = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        data = null;
+      }
       if (!res.ok) {
-        throw new Error(data?.error || `AI request failed (${res.status})`);
+        throw new Error(
+          data?.error ||
+            (res.status === 404
+              ? 'AI API endpoint not found on this deployment (redeploy after adding /api/ai routes).'
+              : `AI request failed (${res.status})`)
+        );
       }
 
       setMessages((prev) => [
@@ -328,7 +339,7 @@ export const AiAssistantView: React.FC = () => {
         {
           id: `asst-${Date.now()}`,
           sender: 'assistant',
-          text: data.reply || 'No response returned.',
+          text: data?.reply || 'No response returned.',
           timestamp: new Date().toLocaleTimeString([], {
             hour: '2-digit',
             minute: '2-digit',
@@ -370,16 +381,27 @@ export const AiAssistantView: React.FC = () => {
           },
         }),
       });
-      const data = await res.json();
+      const rawText = await res.text();
+      let data: any = null;
+      try {
+        data = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        data = null;
+      }
       if (!res.ok) {
-        throw new Error(data?.error || `Daily briefing failed (${res.status})`);
+        throw new Error(
+          data?.error ||
+            (res.status === 404
+              ? 'AI API endpoint not found on this deployment (redeploy after adding /api/ai routes).'
+              : `Daily briefing failed (${res.status})`)
+        );
       }
       setMessages((prev) => [
         ...prev,
         {
           id: `asst-${Date.now()}`,
           sender: 'assistant',
-          text: data.briefing || 'Briefing generated.',
+          text: data?.briefing || 'Briefing generated.',
           timestamp: new Date().toLocaleTimeString([], {
             hour: '2-digit',
             minute: '2-digit',

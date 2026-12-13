@@ -53,7 +53,7 @@ app.post('/api/ai/planner', async (req: Request, res: Response) => {
       model: MODEL_NAME,
       contents: `You are the AI Planner inside Personal Routine OS.
 User prompt: "${prompt}"
-Current Profile: "${profileName || 'Bootcamp'}"
+Current Profile: "${profileName || 'My Daily Routine'}"
 Existing schedule reference: ${JSON.stringify(currentBlocks || [])}
 
 Analyze the user's constraints and return a structured JSON plan with realistic non-overlapping blocks, any conflicts detected, and concise reasoning. Do not overwrite schedule without confirmation; this is a proposed preview plan.`,
@@ -150,11 +150,11 @@ app.post('/api/ai/chat', async (req: Request, res: Response) => {
 
     const response = await aiClient.models.generateContent({
       model: MODEL_NAME,
-      contents: `You are the Personal Routine OS Assistant. You have full access to the user's private routines, tasks, 40-Day AI Engineer bootcamp progress, and habit streaks.
-System Context: ${JSON.stringify(context || {})}
+      contents: `You are the Personal Routine OS Assistant. You have access to the user's private routines, tasks, habit streaks, health logs, and notes library.
+Workspace Context: ${JSON.stringify(context || {})}
 User Query: "${message}"
 
-Give a direct, actionable, and encouraging response. Use clean markdown formatting with bullet points when helpful. Never invent fake system telemetry.`,
+Give a direct, actionable, and encouraging response tailored strictly to the user's personal workspace data. Use clean markdown formatting with concise bullet points when helpful. Never invent fake data.`,
     });
 
     return res.json({ reply: response.text || '' });
