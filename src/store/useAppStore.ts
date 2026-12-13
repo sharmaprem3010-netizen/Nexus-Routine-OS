@@ -34,8 +34,6 @@ interface AppState {
   setIsQuickAddOpen: (open: boolean) => void;
   isCommandPaletteOpen: boolean;
   setIsCommandPaletteOpen: (open: boolean) => void;
-  isPasscodeLocked: boolean;
-  setIsPasscodeLocked: (locked: boolean) => void;
   activeRescheduleProposal: RescheduleProposal | null;
   setActiveRescheduleProposal: (proposal: RescheduleProposal | null) => void;
   // Focus / Pomodoro global state
@@ -94,7 +92,7 @@ const getSavedInt = (key: string, fallback: number): number => {
 export const useAppStore = create<AppState>((set) => ({
   activeTab: 'dashboard',
   setActiveTab: (tab) => set({ activeTab: tab }),
-  activeProfileId: 'bootcamp',
+  activeProfileId: '',
   setActiveProfileId: (id) => set({ activeProfileId: id }),
   searchQuery: '',
   setSearchQuery: (searchQuery) => set({ searchQuery }),
@@ -104,8 +102,6 @@ export const useAppStore = create<AppState>((set) => ({
   setIsQuickAddOpen: (isQuickAddOpen) => set({ isQuickAddOpen }),
   isCommandPaletteOpen: false,
   setIsCommandPaletteOpen: (isCommandPaletteOpen) => set({ isCommandPaletteOpen }),
-  isPasscodeLocked: false,
-  setIsPasscodeLocked: (isPasscodeLocked) => set({ isPasscodeLocked }),
   activeRescheduleProposal: null,
   setActiveRescheduleProposal: (activeRescheduleProposal) => set({ activeRescheduleProposal }),
   activeFocusTaskId: null,

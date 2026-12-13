@@ -15,7 +15,8 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="RoutineOS" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <!-- Typography: Plus Jakarta Sans for UI, JetBrains Mono for data/tabular numerals -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -25,6 +26,11 @@
       window.addEventListener('beforeinstallprompt', function (e) {
         e.preventDefault();
         window.__deferredPWAInstallPrompt = e;
+        window.dispatchEvent(new CustomEvent('routineos-pwa-prompt-ready'));
+      });
+      window.addEventListener('appinstalled', function () {
+        window.__deferredPWAInstallPrompt = null;
+        window.dispatchEvent(new CustomEvent('routineos-pwa-installed'));
       });
     </script>
   </head>

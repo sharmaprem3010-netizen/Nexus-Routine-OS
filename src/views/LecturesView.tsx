@@ -38,11 +38,11 @@ export const LecturesView: React.FC = () => {
   const [videoTitle, setVideoTitle] = useState('');
   const [channelTitle, setChannelTitle] = useState('');
   const [duration, setDuration] = useState('45:00');
-  const [tagsInput, setTagsInput] = useState('Transformer, PyTorch');
-  const [linkedSubjectId, setLinkedSubjectId] = useState('sub-ai');
+  const [tagsInput, setTagsInput] = useState('');
+  const [linkedSubjectId, setLinkedSubjectId] = useState('');
 
   // Active watching note state
-  const [newTimestamp, setNewTimestamp] = useState('14:20');
+  const [newTimestamp, setNewTimestamp] = useState('00:00');
   const [newNoteText, setNewNoteText] = useState('');
 
   const extractYouTubeId = (url: string): string => {
@@ -54,7 +54,7 @@ export const LecturesView: React.FC = () => {
   const handleUrlBlur = () => {
     const id = extractYouTubeId(videoUrl);
     if (id && !videoTitle) {
-      setVideoTitle(`AI Engineering Lecture (${id})`);
+      setVideoTitle(`Lecture Video (${id})`);
     }
   };
 
@@ -480,7 +480,7 @@ export const LecturesView: React.FC = () => {
                     rows={2}
                     value={newNoteText}
                     onChange={(e) => setNewNoteText(e.target.value)}
-                    placeholder="Key derivation or PyTorch implementation detail..."
+                    placeholder="Write your timestamp note..."
                     className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
                   />
                   <button
@@ -510,7 +510,7 @@ export const LecturesView: React.FC = () => {
                   value={videoUrl}
                   onChange={(e) => setVideoUrl(e.target.value)}
                   onBlur={handleUrlBlur}
-                  placeholder="https://www.youtube.com/watch?v=kCc8FmEb1nY"
+                  placeholder="https://www.youtube.com/watch?v=..."
                   className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500"
                 />
               </div>
@@ -522,7 +522,7 @@ export const LecturesView: React.FC = () => {
                   required
                   value={videoTitle}
                   onChange={(e) => setVideoTitle(e.target.value)}
-                  placeholder="e.g., Let's build GPT from scratch"
+                  placeholder="Enter lecture title..."
                   className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500"
                 />
               </div>
@@ -534,7 +534,7 @@ export const LecturesView: React.FC = () => {
                     type="text"
                     value={channelTitle}
                     onChange={(e) => setChannelTitle(e.target.value)}
-                    placeholder="e.g. Andrej Karpathy"
+                    placeholder="Channel or instructor"
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-100"
                   />
                 </div>
@@ -544,7 +544,7 @@ export const LecturesView: React.FC = () => {
                     type="text"
                     value={duration}
                     onChange={(e) => setDuration(e.target.value)}
-                    placeholder="e.g. 1:56:24"
+                    placeholder="e.g. 45:00"
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-100 font-mono"
                   />
                 </div>
@@ -558,6 +558,7 @@ export const LecturesView: React.FC = () => {
                     onChange={(e) => setLinkedSubjectId(e.target.value)}
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200"
                   >
+                    <option value="">General / Unlinked</option>
                     {subjects.map(s => (
                       <option key={s.id} value={s.id}>{s.name}</option>
                     ))}
@@ -569,7 +570,7 @@ export const LecturesView: React.FC = () => {
                     type="text"
                     value={tagsInput}
                     onChange={(e) => setTagsInput(e.target.value)}
-                    placeholder="Transformer, PyTorch"
+                    placeholder="e.g., Chapter 1, Review"
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-100"
                   />
                 </div>

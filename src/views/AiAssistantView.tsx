@@ -29,15 +29,15 @@ const CHAT_STORAGE_KEY = 'routineos_ai_chat_history_v1';
 const createWelcomeMessage = (): Message => ({
   id: 'm1',
   sender: 'assistant',
-  text: "Hello! I am your Personal Routine OS Assistant. I have live access to your active routine schedule, tasks, habits, health logs, bootcamp progress, and notes library. Try typing 'Add task: ...', 'Add block: 14:00-15:30 ...', 'Add note: ...', or ask me to optimize your day!",
+  text: "Hello! I am your Personal Routine OS Assistant. I have live access to your personal routine schedule, tasks, habits, health logs, and notes library. Try typing 'Add task: ...', 'Add block: 14:00-15:30 ...', 'Add note: ...', or ask me to optimize your day!",
   timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
 });
 
 const QUICK_PROMPTS = [
-  'Add task: Implement Multi-Head Attention tomorrow 5pm high priority',
-  'Add block: 14:00-15:30 Deep Work PyTorch Lab',
-  'Add note: Sem 4 OS - Deadlock Prevention Checklist',
-  'Summarize my real bootcamp, task, and habit progress today',
+  'Add task: Review weekly goals tomorrow 5pm high priority',
+  'Add block: 14:00-15:30 Deep Focus Session',
+  'Add note: Meeting Summary & Action Items',
+  'Summarize my tasks, routine, and habit progress today',
   'Optimize my schedule for maximum deep work today',
 ];
 
@@ -64,13 +64,15 @@ export const AiAssistantView: React.FC = () => {
 
   const tasks = useLiveQuery(() => db.tasks.toArray(), []) || [];
   const habits = useLiveQuery(() => db.habits.toArray(), []) || [];
-  const courseDays = useLiveQuery(() => db.courseDays.toArray(), []) || [];
   const healthLogs = useLiveQuery(() => db.healthLogs.toArray(), []) || [];
   const notes = useLiveQuery(() => db.notes.toArray(), []) || [];
   const noteFiles = useLiveQuery(() => db.noteFiles.toArray(), []) || [];
   const blocks =
     useLiveQuery(
-      () => db.blocks.where('profileId').equals(activeProfileId).toArray(),
+      async () =>
+        activeProfileId
+          ? db.blocks.where('profileId').equals(activeProfileId).toArray()
+          : [],
       [activeProfileId]
     ) || [];
 
@@ -79,29 +81,12 @@ export const AiAssistantView: React.FC = () => {
     const todayStr = new Date().toISOString().split('T')[0];
     const todayHealth = healthLogs.find((h) => h.date === todayStr) || healthLogs[0];
 
-    const completedSessions = courseDays.reduce(
-      (sum, d) => sum + d.sessions.filter((s) => s.completed).length,
-      0
-    );
-    const totalSessions = courseDays.reduce((sum, d) => sum + d.sessions.length, 0);
-    const nextUnfinishedDay =
-      courseDays
-        .slice()
-        .sort((a, b) => a.dayNumber - b.dayNumber)
-        .find((d) => !d.completed)?.dayNumber || courseDays.length || 1;
-
     const pendingTasks = tasks.filter((t) => t.status !== 'done');
     const completedTasks = tasks.filter((t) => t.status === 'done');
 
     return {
       date: todayStr,
       activeProfile: activeProfileId,
-      bootcamp: {
-        currentDay: nextUnfinishedDay,
-        totalDays: courseDays.length,
-        completedSessions,
-        totalSessions,
-      },
       tasks: {
         total: tasks.length,
         pending: pendingTasks.length,
@@ -129,7 +114,7 @@ export const AiAssistantView: React.FC = () => {
         .sort((a, b) => a.startTime.localeCompare(b.startTime))
         .map((b) => `${b.startTime}-${b.endTime}: ${b.title} (${b.type})`),
     };
-  }, [activeProfileId, courseDays, healthLogs, tasks, habits, notes, noteFiles, blocks]);
+  }, [activeProfileId, healthLogs, tasks, habits, notes, noteFiles, blocks]);
 
   useEffect(() => {
     try {
@@ -377,8 +362,6 @@ export const AiAssistantView: React.FC = () => {
         body: JSON.stringify({
           type: 'daily',
           stats: {
-            bootcampDay: liveWorkspaceContext.bootcamp.currentDay,
-            bootcampSessionsDone: liveWorkspaceContext.bootcamp.completedSessions,
             tasksPending: liveWorkspaceContext.tasks.pending,
             tasksCompleted: liveWorkspaceContext.tasks.completed,
             sleepHours: liveWorkspaceContext.healthToday?.sleepHours ?? 0,
@@ -434,7 +417,7 @@ export const AiAssistantView: React.FC = () => {
           <div>
             <h2 className="text-sm font-bold text-slate-100">Personal AI Assistant</h2>
             <p className="text-[11px] text-slate-400">
-              Live context: Day {liveWorkspaceContext.bootcamp.currentDay} · {liveWorkspaceContext.tasks.pending} pending tasks · {liveWorkspaceContext.notesLibrary.notesCount} notes
+              Live context: {liveWorkspaceContext.todayScheduleBlocks.length} blocks · {liveWorkspaceContext.tasks.pending} pending tasks · {liveWorkspaceContext.notesLibrary.notesCount} notes
             </p>
           </div>
         </div>

@@ -271,7 +271,7 @@ export const QuickAddModal: React.FC = () => {
                     onChange={(e) => setCategory(e.target.value)}
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
                   >
-                    <option value="Study">Study (Bootcamp / Code)</option>
+                    <option value="Study">Study / Learning</option>
                     <option value="Work">Work / Project</option>
                     <option value="Health">Health & Fitness</option>
                     <option value="Personal">Personal</option>
@@ -336,7 +336,7 @@ export const QuickAddModal: React.FC = () => {
                   required
                   value={blockTitle}
                   onChange={(e) => setBlockTitle(e.target.value)}
-                  placeholder="e.g., PyTorch Deep Work Sprint"
+                  placeholder="e.g., Morning Deep Focus"
                   className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-indigo-500"
                 />
               </div>
@@ -487,7 +487,7 @@ export const QuickAddModal: React.FC = () => {
                     value={noteCategory}
                     onChange={(e) => setNoteCategory(e.target.value)}
                     placeholder={
-                      noteScope === 'semester' ? 'e.g., DBMS, OS' : 'e.g., AI Bootcamp'
+                      noteScope === 'semester' ? 'e.g., Math, History' : 'e.g., Personal Projects'
                     }
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-indigo-500"
                   />

@@ -1200,7 +1200,7 @@ export const NotesView: React.FC = () => {
               : scopeFilter === 'semester'
               ? 'Store your college notes and PDFs by Year, Semester, and Subject so exam revision stays organized.'
               : scopeFilter === 'other'
-              ? 'Store notes and PDFs for subjects outside your semester syllabus like AI Bootcamp, side projects, or interview prep.'
+              ? 'Store notes and PDFs for topics outside your classes like side projects, hobbies, or personal research.'
               : 'No notes or files match your current filters. Clear filters, upload a PDF, or create a new note.'}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
@@ -1474,7 +1474,7 @@ export const NotesView: React.FC = () => {
                     placeholder={
                       editScope === 'semester'
                         ? 'Subject (e.g., DBMS, OS, Networks)'
-                        : 'Other subject (e.g., AI Bootcamp, DSA)'
+                        : 'Topic / Folder (e.g., Projects, Ideas)'
                     }
                     className="flex-1 min-w-[160px] bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
                   />
@@ -2114,7 +2114,7 @@ export const NotesView: React.FC = () => {
                     placeholder={
                       newScope === 'semester'
                         ? 'e.g., Operating Systems, DBMS'
-                        : 'e.g., AI Bootcamp, System Design'
+                        : 'e.g., Side Projects, Reading'
                     }
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500"
                   />

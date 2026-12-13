@@ -1,0 +1,236 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private personal settings and account profile for an authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "onboardingCompleted": { "type": "boolean" },
+        "activeProfileId": { "type": "string", "maxLength": 128 },
+        "wakeTime": { "type": "string", "maxLength": 10 },
+        "sleepTime": { "type": "string", "maxLength": 10 },
+        "dailyStudyGoalMinutes": { "type": "number" },
+        "pomodoroWorkMinutes": { "type": "number" },
+        "pomodoroBreakMinutes": { "type": "number" },
+        "themeMode": { "type": "string", "enum": ["indigo-dark", "oled-black", "light"], "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "onboardingCompleted", "createdAt", "updatedAt"]
+    },
+    "RoutineProfile": {
+      "title": "RoutineProfile",
+      "description": "A user-owned named routine profile such as Daily Routine, Exam Week, or Gym Day.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 300 },
+        "color": { "type": "string", "maxLength": 32 },
+        "isDefault": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "name", "description", "createdAt", "updatedAt"]
+    },
+    "RoutineBlock": {
+      "title": "RoutineBlock",
+      "description": "A scheduled time block belonging to one of the user's routine profiles.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "profileId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "type": { "type": "string", "enum": ["wake-up", "study", "college/work", "exercise", "meals", "entertainment", "sleep", "buffer"], "maxLength": 24 },
+        "startTime": { "type": "string", "maxLength": 10 },
+        "endTime": { "type": "string", "maxLength": 10 },
+        "daysOfWeek": { "type": "array" },
+        "priority": { "type": "string", "enum": ["low", "medium", "high"], "maxLength": 16 },
+        "isFlexible": { "type": "boolean" },
+        "color": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "profileId", "title", "type", "startTime", "endTime", "daysOfWeek", "priority", "isFlexible", "createdAt", "updatedAt"]
+    },
+    "TaskItem": {
+      "title": "TaskItem",
+      "description": "A personal task item owned by a user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "priority": { "type": "string", "enum": ["low", "medium", "high"], "maxLength": 16 },
+        "status": { "type": "string", "enum": ["todo", "doing", "done"], "maxLength": 20 },
+        "category": { "type": "string", "maxLength": 60 },
+        "deadline": { "type": "string", "maxLength": 40 },
+        "estimatedMinutes": { "type": "number" },
+        "actualMinutes": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "priority", "status", "category", "estimatedMinutes", "actualMinutes", "createdAt", "updatedAt"]
+    },
+    "HabitItem": {
+      "title": "HabitItem",
+      "description": "A daily or weekly personal habit tracked by the user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 60 },
+        "type": { "type": "string", "enum": ["boolean", "count"], "maxLength": 16 },
+        "targetCount": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 32 },
+        "streak": { "type": "number" },
+        "bestStreak": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "name", "category", "type", "targetCount", "streak", "bestStreak", "createdAt", "updatedAt"]
+    },
+    "HabitLogItem": {
+      "title": "HabitLogItem",
+      "description": "A daily completion log for a user's habit.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "habitId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 20 },
+        "completed": { "type": "boolean" },
+        "count": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "habitId", "date", "completed", "count", "createdAt", "updatedAt"]
+    },
+    "NoteItem": {
+      "title": "NoteItem",
+      "description": "A user's personal markdown note organized by semester, year, subject, or standalone topic.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "content": { "type": "string", "maxLength": 50000 },
+        "type": { "type": "string", "enum": ["markdown", "checklist", "mindmap"], "maxLength": 16 },
+        "noteScope": { "type": "string", "enum": ["semester", "other"], "maxLength": 16 },
+        "academicYear": { "type": "string", "maxLength": 40 },
+        "semester": { "type": "string", "maxLength": 40 },
+        "subjectName": { "type": "string", "maxLength": 120 },
+        "tags": { "type": "array" },
+        "pinned": { "type": "boolean" },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "content", "type", "tags", "pinned", "archived", "createdAt", "updatedAt"]
+    },
+    "GoalItem": {
+      "title": "GoalItem",
+      "description": "A user's personal short-term or long-term goal.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "category": { "type": "string", "enum": ["study", "career", "health", "finance", "personal"], "maxLength": 20 },
+        "level": { "type": "string", "enum": ["yearly", "quarterly", "monthly", "weekly"], "maxLength": 20 },
+        "targetDate": { "type": "string", "maxLength": 40 },
+        "progressPercentage": { "type": "number" },
+        "linkedTaskIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "description", "category", "level", "targetDate", "progressPercentage", "linkedTaskIds", "createdAt", "updatedAt"]
+    },
+    "CalendarEventItem": {
+      "title": "CalendarEventItem",
+      "description": "A personal calendar event owned by the user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "startDate": { "type": "string", "maxLength": 40 },
+        "endDate": { "type": "string", "maxLength": 40 },
+        "category": { "type": "string", "enum": ["routine", "exam", "deadline", "personal", "meeting"], "maxLength": 20 },
+        "color": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "startDate", "endDate", "category", "color", "createdAt", "updatedAt"]
+    },
+    "HealthLogItem": {
+      "title": "HealthLogItem",
+      "description": "A daily sleep, hydration, workout, and meal log for the user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 20 },
+        "sleepHours": { "type": "number" },
+        "sleepQuality": { "type": "string", "enum": ["poor", "fair", "good", "excellent"], "maxLength": 16 },
+        "waterOz": { "type": "number" },
+        "exerciseMinutes": { "type": "number" },
+        "workoutType": { "type": "string", "maxLength": 80 },
+        "mealsLogged": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "date", "sleepHours", "sleepQuality", "waterOz", "exerciseMinutes", "mealsLogged", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profile and personal workspace settings."
+    },
+    "/users/{userId}/routines/{routineId}": {
+      "schema": { "$ref": "#/entities/RoutineProfile" },
+      "description": "Personal routine profiles owned exclusively by userId."
+    },
+    "/users/{userId}/blocks/{blockId}": {
+      "schema": { "$ref": "#/entities/RoutineBlock" },
+      "description": "Personal daily schedule blocks owned exclusively by userId."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/TaskItem" },
+      "description": "Personal tasks owned exclusively by userId."
+    },
+    "/users/{userId}/habits/{habitId}": {
+      "schema": { "$ref": "#/entities/HabitItem" },
+      "description": "Personal habits owned exclusively by userId."
+    },
+    "/users/{userId}/habitLogs/{logId}": {
+      "schema": { "$ref": "#/entities/HabitLogItem" },
+      "description": "Daily habit completion records owned exclusively by userId."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/NoteItem" },
+      "description": "Personal semester and standalone notes owned exclusively by userId."
+    },
+    "/users/{userId}/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/GoalItem" },
+      "description": "Personal goals owned exclusively by userId."
+    },
+    "/users/{userId}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/CalendarEventItem" },
+      "description": "Personal calendar events owned exclusively by userId."
+    },
+    "/users/{userId}/healthLogs/{logId}": {
+      "schema": { "$ref": "#/entities/HealthLogItem" },
+      "description": "Personal daily health logs owned exclusively by userId."
+    }
+  }
+}

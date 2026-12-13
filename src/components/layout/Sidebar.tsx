@@ -18,13 +18,13 @@ import {
   FileText,
   Bot,
   Settings,
-  Lock,
   Info,
   RotateCcw,
   Zap,
 } from 'lucide-react';
 import { resetHealthScoreSection } from '../../db';
 import { PWAInstallButton } from '../common/PWAInstallButton';
+import { AccountButton } from '../common/AccountButton';
 
 interface NavItem {
   id: NavTab;
@@ -39,7 +39,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'routine', label: "Today's Routine", icon: Clock },
   { id: 'tasks', label: 'Tasks', icon: CheckSquare },
   { id: 'habits', label: 'Habits', icon: Flame },
-  { id: 'study', label: 'Study & Bootcamp', icon: GraduationCap, badge: '40D' },
+  { id: 'study', label: 'Study & Flashcards', icon: GraduationCap },
   { id: 'focus', label: 'Focus Mode', icon: Sparkles },
   { id: 'goals', label: 'Goals', icon: Target },
   { id: 'health', label: 'Health & Sleep', icon: HeartPulse },
@@ -52,7 +52,7 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 export const Sidebar: React.FC = () => {
-  const { activeTab, setActiveTab, setIsPasscodeLocked } = useAppStore();
+  const { activeTab, setActiveTab } = useAppStore();
   const [showScoreTooltip, setShowScoreTooltip] = useState(false);
   const [healthResetOverride, setHealthResetOverride] = useState<boolean>(
     () => localStorage.getItem('routineos_health_reset') === 'true'
@@ -93,15 +93,15 @@ export const Sidebar: React.FC = () => {
         routineAdherenceRate: 0,
       })
     : calculateRoutineHealthScore({
-        sleepHours: todayHealth ? todayHealth.sleepHours : 7.6,
+        sleepHours: todayHealth ? todayHealth.sleepHours : 0,
         tasksCompletedToday: completedTasks,
         tasksTotalToday: todayTasks.length,
-        studyMinutesToday: completedTasks > 0 ? 210 : 0,
-        exerciseMinutesToday: todayHealth ? todayHealth.exerciseMinutes : 45,
-        waterOzToday: todayHealth ? todayHealth.waterOz : 90,
+        studyMinutesToday: completedTasks > 0 ? completedTasks * 35 : 0,
+        exerciseMinutesToday: todayHealth ? todayHealth.exerciseMinutes : 0,
+        waterOzToday: todayHealth ? todayHealth.waterOz : 0,
         habitsCompletedToday: completedHabits,
         habitsTotalToday: habits.length,
-        routineAdherenceRate: completedTasks === 0 && completedHabits === 0 ? 0 : 0.88,
+        routineAdherenceRate: completedTasks === 0 && completedHabits === 0 ? 0 : 0.85,
       });
 
   const handleResetSidebarScore = async (e: React.MouseEvent) => {
@@ -127,14 +127,6 @@ export const Sidebar: React.FC = () => {
             <span className="text-[11px] text-slate-400 block -mt-0.5">Personal Workspace</span>
           </div>
         </div>
-
-        <button
-          onClick={() => setIsPasscodeLocked(true)}
-          className="p-1.5 rounded-md text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 transition"
-          title="Lock Routine OS"
-        >
-          <Lock className="w-3.5 h-3.5" />
-        </button>
       </div>
 
       {/* Navigation Links */}
@@ -168,8 +160,9 @@ export const Sidebar: React.FC = () => {
         })}
       </nav>
 
-      {/* Routine Health Score Widget & Install App */}
+      {/* Routine Health Score Widget, Account & Install App */}
       <div className="p-3 border-t border-white/[0.07] bg-slate-950/40 relative space-y-2.5">
+        <AccountButton variant="sidebar" />
         <PWAInstallButton variant="sidebar" />
         <div
           onMouseEnter={() => setShowScoreTooltip(true)}

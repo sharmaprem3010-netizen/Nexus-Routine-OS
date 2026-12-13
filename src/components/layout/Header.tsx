@@ -13,14 +13,12 @@ import {
   Trash2,
   Check,
   X,
-  Lock,
-  Sparkles,
   ChevronDown,
   Sun,
   Moon,
   Monitor,
 } from 'lucide-react';
-import { SEED_PROFILES } from '../../db/seedBootcamp';
+import { AccountButton } from '../common/AccountButton';
 
 interface HeaderProps {
   onOpenMobileMenu?: () => void;
@@ -33,11 +31,9 @@ export const Header: React.FC<HeaderProps> = () => {
     activeProfileId,
     setActiveProfileId,
     searchQuery,
-    setSearchQuery,
     setIsWhatNowOpen,
     setIsQuickAddOpen,
     setIsCommandPaletteOpen,
-    setIsPasscodeLocked,
     themeMode,
     setThemeMode,
   } = useAppStore();
@@ -49,9 +45,9 @@ export const Header: React.FC<HeaderProps> = () => {
   };
 
   const routines = useLiveQuery(() => db.routines.toArray(), []);
-  const profileList = routines && routines.length > 0 ? routines : SEED_PROFILES;
+  const profileList = routines || [];
   const currentProfile =
-    profileList.find((p) => p.id === activeProfileId) || profileList[0] || SEED_PROFILES[0];
+    profileList.find((p) => p.id === activeProfileId) || profileList[0] || null;
 
   // Routine Edit & Create Modal State
   const [isRoutineEditorOpen, setIsRoutineEditorOpen] = useState(false);
@@ -111,19 +107,6 @@ export const Header: React.FC<HeaderProps> = () => {
             profileId: newId,
           }))
         );
-      } else {
-        // Add 1 starter block so user sees how it works, or leave clean
-        await db.blocks.add({
-          id: `${newId}-starter`,
-          profileId: newId,
-          title: 'Morning Focus Session',
-          type: 'study',
-          startTime: '08:00',
-          endTime: '09:30',
-          daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
-          priority: 'high',
-          isFlexible: true,
-        });
       }
 
       setActiveProfileId(newId);
@@ -162,7 +145,7 @@ export const Header: React.FC<HeaderProps> = () => {
       case 'routine': return "Today's Routine Timeline";
       case 'tasks': return 'Task Manager & Kanban';
       case 'habits': return 'Habit Consistency Tracker';
-      case 'study': return 'Study & 40-Day Bootcamp';
+      case 'study': return 'Personal Study & Flashcards';
       case 'focus': return 'Deep Work Focus Mode';
       case 'goals': return 'Strategic Goals Hierarchy';
       case 'health': return 'Health, Sleep & Nutrition';
@@ -171,24 +154,24 @@ export const Header: React.FC<HeaderProps> = () => {
       case 'lectures': return 'Video Lectures Library';
       case 'notes': return 'Notes & Mind Maps';
       case 'ai-assistant': return 'Personal AI Assistant';
-      case 'settings': return 'System Settings & Security';
+      case 'settings': return 'System Settings';
       default: return 'Routine OS';
     }
   };
 
   return (
     <>
-      <header className="sticky top-0 z-40 w-full max-w-full bg-[#090d16]/95 backdrop-blur-md border-b border-white/[0.07] px-3 sm:px-5 lg:px-8 py-2">
+      <header className="sticky top-0 z-40 w-full max-w-full bg-[#090d16]/95 backdrop-blur-md border-b border-white/[0.07] px-3 sm:px-5 lg:px-8 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
         {/* Main Row: Title + Desktop Routine Switcher + Primary Actions */}
-        <div className="flex items-center justify-between gap-2 w-full min-w-0">
+        <div className="flex items-center justify-between gap-2 sm:gap-3 w-full min-w-0">
           {/* Zone 1: Contextual Breadcrumb & View Title */}
-          <div className="flex items-center gap-2 min-w-0 flex-1">
+          <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
             <div className="w-2 h-2 rounded-full bg-indigo-500 shrink-0 lg:hidden" />
-            <div className="flex items-center gap-2 text-xs text-slate-400 min-w-0 truncate">
-              <span className="hidden xl:inline font-medium text-slate-300 shrink-0">
+            <div className="flex items-center gap-2 text-xs text-slate-400 min-w-0">
+              <span className="hidden 2xl:inline font-medium text-slate-300 shrink-0 whitespace-nowrap">
                 Routine OS
               </span>
-              <span className="hidden xl:inline shrink-0" aria-hidden="true">
+              <span className="hidden 2xl:inline shrink-0" aria-hidden="true">
                 /
               </span>
               <h2 className="text-xs sm:text-sm font-bold text-slate-100 truncate">
@@ -197,29 +180,29 @@ export const Header: React.FC<HeaderProps> = () => {
             </div>
           </div>
 
-          {/* Zone 2 (Desktop & Tablet >= md): Routine Switcher + Edit Button & Global Search */}
-          <div className="hidden md:flex items-center gap-2 shrink-0">
-            <div className="flex items-center bg-slate-900 border border-slate-700/80 rounded-lg p-0.5">
-              <div className="relative flex items-center">
+          {/* Zone 2 (Wide Desktop >= xl): Inline Routine Switcher + Edit Button & Global Search */}
+          <div className="hidden xl:flex items-center gap-2 shrink-0">
+            <div className="flex items-center bg-slate-900 border border-slate-700/80 rounded-lg p-0.5 gap-1">
+              <div className="relative flex items-center h-7">
                 <Layers className="w-3.5 h-3.5 text-indigo-400 ml-2 pointer-events-none shrink-0" />
                 <select
                   value={activeProfileId}
                   onChange={(e) => setActiveProfileId(e.target.value)}
                   aria-label="Select Active Routine Profile"
-                  className="appearance-none bg-transparent pl-2 pr-6 py-1 text-xs font-semibold text-slate-100 focus:outline-none cursor-pointer max-w-[170px] lg:max-w-[220px] truncate"
+                  className="appearance-none bg-transparent h-7 leading-normal pl-2 pr-7 py-0 text-xs font-semibold text-slate-100 focus:outline-none cursor-pointer max-w-[200px]"
                 >
                   {profileList.map((p) => (
-                    <option key={p.id} value={p.id} className="bg-slate-900 text-slate-100 py-1">
-                      {p.name} Routine
+                    <option key={p.id} value={p.id} className="bg-slate-900 text-slate-100">
+                      {p.name}
                     </option>
                   ))}
                 </select>
-                <ChevronDown className="w-3 h-3 text-slate-400 absolute right-1.5 pointer-events-none" />
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-1.5 pointer-events-none" />
               </div>
 
               <button
                 onClick={() => openRoutineEditor('edit')}
-                className="flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold text-indigo-300 bg-indigo-950/80 hover:bg-indigo-600 hover:text-white border border-indigo-500/30 transition"
+                className="flex items-center gap-1 h-7 px-2.5 rounded-md text-[11px] font-semibold text-indigo-300 bg-indigo-950/80 hover:bg-indigo-600 hover:text-white border border-indigo-500/30 transition shrink-0"
                 title="Edit or Create Personal Routine"
               >
                 <Edit3 className="w-3 h-3" />
@@ -231,7 +214,7 @@ export const Header: React.FC<HeaderProps> = () => {
             <button
               type="button"
               onClick={() => setIsCommandPaletteOpen(true)}
-              className="hidden lg:flex items-center justify-between w-48 xl:w-60 bg-slate-900/90 hover:bg-slate-800/90 border border-slate-800 hover:border-indigo-500/40 rounded-lg px-2.5 py-1.5 text-xs text-slate-400 transition"
+              className="flex items-center justify-between w-48 2xl:w-60 bg-slate-900/90 hover:bg-slate-800/90 border border-slate-800 hover:border-indigo-500/40 rounded-lg px-2.5 py-1.5 text-xs text-slate-400 transition"
               title="Universal Search & Command Palette (Ctrl+K or /)"
             >
               <span className="flex items-center gap-2 truncate">
@@ -244,15 +227,18 @@ export const Header: React.FC<HeaderProps> = () => {
             </button>
           </div>
 
-          {/* Zone 3: Primary Actions + Always-Visible Settings & Lock Buttons */}
+          {/* Zone 3: Primary Actions + Always-Visible Account & Settings Buttons */}
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-            <PWAInstallButton />
+            <AccountButton variant="header" />
+            <div className="hidden sm:flex items-center">
+              <PWAInstallButton />
+            </div>
 
-            {/* Mobile / Tablet Search Button */}
+            {/* Mobile / Tablet / Compact Desktop Search Button */}
             <button
               type="button"
               onClick={() => setIsCommandPaletteOpen(true)}
-              className="lg:hidden p-1.5 rounded-lg text-slate-300 hover:text-indigo-300 bg-slate-900 hover:bg-slate-800 border border-slate-800 transition"
+              className="xl:hidden p-1.5 rounded-lg text-slate-300 hover:text-indigo-300 bg-slate-900 hover:bg-slate-800 border border-slate-800 transition"
               title="Universal Search & Command Palette (/)"
               aria-label="Open Universal Search"
             >
@@ -266,17 +252,17 @@ export const Header: React.FC<HeaderProps> = () => {
               title="Quick add task, block, or note (Shortcut: N)"
             >
               <Plus className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-indigo-300" />
-              <span className="hidden xl:inline">New Task</span>
+              <span className="hidden 2xl:inline">New Task</span>
             </button>
 
-            {/* Primary Differentiator: "What should I do now?" */}
+            {/* Primary Differentiator: "What should I do now?" (sm+ in header to prevent mobile crowding) */}
             <button
               onClick={() => setIsWhatNowOpen(true)}
-              className="flex items-center gap-1 px-2 sm:px-3 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 rounded-lg shadow-sm shadow-indigo-500/20 active:scale-95 transition whitespace-nowrap"
+              className="hidden sm:flex items-center gap-1 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 rounded-lg shadow-sm shadow-indigo-500/20 active:scale-95 transition whitespace-nowrap"
             >
               <Compass className="w-3.5 h-3.5 text-indigo-100 shrink-0" />
-              <span className="hidden sm:inline">What should I do now?</span>
-              <span className="sm:hidden">Now?</span>
+              <span className="hidden 2xl:inline">What should I do now?</span>
+              <span className="2xl:hidden">What Now?</span>
             </button>
 
             {/* 1-Click Theme Mode Cycle Button */}
@@ -294,15 +280,6 @@ export const Header: React.FC<HeaderProps> = () => {
               )}
             </button>
 
-            {/* Lock Button */}
-            <button
-              onClick={() => setIsPasscodeLocked(true)}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-amber-300 bg-slate-900 hover:bg-slate-800 border border-slate-800 transition"
-              title="Lock Screen (Passcode)"
-            >
-              <Lock className="w-4 h-4" />
-            </button>
-
             {/* Settings Button */}
             <button
               onClick={() => setActiveTab('settings')}
@@ -314,24 +291,24 @@ export const Header: React.FC<HeaderProps> = () => {
               title="Open Settings"
             >
               <Settings className="w-4 h-4" />
-              <span className="hidden xl:inline">Settings</span>
+              <span className="hidden 2xl:inline">Settings</span>
             </button>
           </div>
         </div>
 
-        {/* Mobile Sub-Bar (< md): Full-width Routine Profile Switcher + Edit Button */}
-        <div className="flex md:hidden items-center justify-between gap-2 mt-2 pt-2 border-t border-slate-800/70 w-full min-w-0">
-          <div className="relative flex items-center flex-1 min-w-0 bg-slate-900 border border-slate-800 rounded-lg">
+        {/* Sub-Bar (< xl): Clean Full-Width Routine Profile Switcher + Edit Button */}
+        <div className="flex xl:hidden items-center justify-between gap-2 mt-2 pt-2 border-t border-slate-800/70 w-full min-w-0">
+          <div className="relative flex items-center flex-1 min-w-0 h-8 bg-slate-900 border border-slate-800 rounded-lg">
             <Layers className="w-3.5 h-3.5 text-indigo-400 ml-2.5 pointer-events-none shrink-0" />
             <select
               value={activeProfileId}
               onChange={(e) => setActiveProfileId(e.target.value)}
               aria-label="Select Active Routine Profile"
-              className="w-full appearance-none bg-transparent pl-2 pr-7 py-1.5 text-xs font-semibold text-slate-100 focus:outline-none truncate"
+              className="w-full h-8 leading-normal appearance-none bg-transparent pl-2 pr-7 py-0 text-xs font-semibold text-slate-100 focus:outline-none cursor-pointer"
             >
               {profileList.map((p) => (
-                <option key={p.id} value={p.id} className="bg-slate-900 text-slate-100 py-1">
-                  {p.name} Routine
+                <option key={p.id} value={p.id} className="bg-slate-900 text-slate-100">
+                  {p.name}
                 </option>
               ))}
             </select>
@@ -340,7 +317,7 @@ export const Header: React.FC<HeaderProps> = () => {
 
           <button
             onClick={() => openRoutineEditor('edit')}
-            className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-indigo-300 bg-indigo-950/80 hover:bg-indigo-600 hover:text-white border border-indigo-500/30 transition shrink-0"
+            className="flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold text-indigo-300 bg-indigo-950/80 hover:bg-indigo-600 hover:text-white border border-indigo-500/30 transition shrink-0"
             title="Edit or Create Personal Routine"
           >
             <Edit3 className="w-3.5 h-3.5" />
@@ -532,7 +509,7 @@ export const Header: React.FC<HeaderProps> = () => {
                       >
                         Clear All Blocks
                       </button>
-                      {profileList.length > 1 && (
+                      {profileList.length > 1 && currentProfile && (
                         <button
                           type="button"
                           onClick={() => handleDeleteRoutine(currentProfile.id)}

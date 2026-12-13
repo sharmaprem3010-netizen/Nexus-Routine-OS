@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { db, initDatabase } from './db';
 import { useAppStore, type NavTab } from './store/useAppStore';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
 import { MobileNav } from './components/layout/MobileNav';
@@ -25,21 +28,24 @@ import { SettingsView } from './views/SettingsView';
 // Modals & Overlays
 import { WhatShouldIDoNowModal } from './components/common/WhatShouldIDoNowModal';
 import { QuickAddModal } from './components/common/QuickAddModal';
-import { PasscodeModal } from './components/common/PasscodeModal';
 import { OfflineIndicator } from './components/common/OfflineIndicator';
 import { NotificationManager } from './components/common/NotificationManager';
 import { PWAInstallButton } from './components/common/PWAInstallButton';
+import { QRInstallSheet } from './components/common/QRInstallSheet';
 import { CommandPaletteModal } from './components/common/CommandPaletteModal';
 import { MiniFocusPlayer } from './components/common/MiniFocusPlayer';
+import { PersonalOnboardingModal } from './components/common/PersonalOnboardingModal';
+import { PrivateSpaceGate } from './components/common/PrivateSpaceGate';
 
-export default function App() {
+function AppShell() {
+  const { user, authReady, guestMode } = useAuth();
   const {
     activeTab,
     setActiveTab,
+    activeProfileId,
+    setActiveProfileId,
     setIsQuickAddOpen,
     setIsCommandPaletteOpen,
-    setIsPasscodeLocked,
-    isPasscodeLocked,
     themeMode,
     accentPreset,
     setPomodoroWorkMinutes,
@@ -47,6 +53,18 @@ export default function App() {
   } = useAppStore();
 
   const [isDbReady, setIsDbReady] = useState(false);
+  const routines = useLiveQuery(() => db.routines.toArray(), []);
+
+  // Keep activeProfileId aligned with the user's actual personal routines
+  useEffect(() => {
+    if (routines && routines.length > 0) {
+      const exists = routines.some((r) => r.id === activeProfileId);
+      if (!exists) {
+        const defaultRoutine = routines.find((r) => r.isDefault) || routines[0];
+        setActiveProfileId(defaultRoutine.id);
+      }
+    }
+  }, [routines, activeProfileId, setActiveProfileId]);
 
   // Sync theme class on document.documentElement (.dark for Tailwind v4 dark:*) and document.body
   useEffect(() => {
@@ -92,7 +110,7 @@ export default function App() {
     }
   }, [setActiveTab]);
 
-  // Initialize local-first Dexie DB with seed bootcamp data
+  // Initialize clean local-first Dexie DB (zero built-in routine seeding)
   useEffect(() => {
     initDatabase()
       .then(async () => {
@@ -103,13 +121,8 @@ export default function App() {
       .catch((err) => console.error('DB init warning:', err))
       .finally(() => {
         setIsDbReady(true);
-        // Check passcode lock
-        const isPasscodeEnabled = localStorage.getItem('routineos_passcode_enabled') === 'true';
-        if (isPasscodeEnabled) {
-          setIsPasscodeLocked(true);
-        }
       });
-  }, []);
+  }, [setPomodoroWorkMinutes, setPomodoroBreakMinutes]);
 
   // Global Keyboard Shortcuts (Cmd/Ctrl+K or / = Command Palette, N = new task, F = focus)
   useEffect(() => {
@@ -141,15 +154,19 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [setActiveTab, setIsQuickAddOpen, setIsCommandPaletteOpen]);
 
-  if (!isDbReady) {
+  if (!isDbReady || !authReady) {
     return (
       <div className="flex items-center justify-center min-h-screen bg-[#090d16] text-slate-300">
         <div className="flex flex-col items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-500 to-emerald-400 animate-spin" />
-          <span className="text-xs font-mono text-slate-400">Loading Personal Routine OS...</span>
+          <span className="text-xs font-mono text-slate-400">Opening your private space...</span>
         </div>
       </div>
     );
+  }
+
+  if (!user && !guestMode) {
+    return <PrivateSpaceGate />;
   }
 
   const renderActiveView = () => {
@@ -174,17 +191,17 @@ export default function App() {
   };
 
   return (
-    <div className={`theme-${themeMode} accent-${accentPreset} flex min-h-screen w-full max-w-full overflow-x-hidden bg-[#090d16] text-slate-100 font-sans selection:bg-indigo-500/30 selection:text-indigo-200`}>
-      {/* Desktop Sidebar (260px) */}
+    <div className={`theme-${themeMode} accent-${accentPreset} flex min-h-screen w-full max-w-full overflow-x-clip bg-[#090d16] text-slate-100 font-sans selection:bg-indigo-500/30 selection:text-indigo-200`}>
+      {/* Desktop Sidebar */}
       <Sidebar />
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 w-full max-w-full overflow-x-hidden">
-        {/* Top Header conforming to Top Bar Contract */}
+      <div className="flex-1 flex flex-col min-w-0 w-full max-w-full">
+        {/* Top Header */}
         <Header />
 
         {/* Viewport Content */}
-        <main className="flex-1 p-3 sm:p-5 lg:p-8 pb-24 lg:pb-8 overflow-y-auto overflow-x-hidden w-full max-w-full">
+        <main className="flex-1 p-3 sm:p-5 lg:p-8 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-8 w-full max-w-full">
           <PWAInstallButton variant="banner" />
           {renderActiveView()}
         </main>
@@ -194,13 +211,24 @@ export default function App() {
       <MobileNav />
 
       {/* Global Overlays & Modals */}
+      <PersonalOnboardingModal />
       <WhatShouldIDoNowModal />
       <QuickAddModal />
       <CommandPaletteModal />
       <MiniFocusPlayer />
-      {isPasscodeLocked && <PasscodeModal />}
       <OfflineIndicator />
       <NotificationManager />
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <AuthProvider>
+        <AppShell />
+        <QRInstallSheet />
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }

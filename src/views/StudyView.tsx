@@ -1,18 +1,11 @@
 import React, { useState, useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, resetBootcampSection, resetSubjectsAndTopicsSection, SEED_TOPICS } from '../db';
-import { useAppStore } from '../store/useAppStore';
-import { CourseDay, BootcampSession, Topic, FlashcardItem } from '../types';
-import { BOOTCAMP_PHASES } from '../db/seedBootcamp';
+import { db, resetSubjectsAndTopicsSection } from '../db';
+import { Topic, FlashcardItem } from '../types';
 import confetti from 'canvas-confetti';
 import {
   GraduationCap,
-  CheckCircle2,
-  Circle,
-  Clock,
   BookOpen,
-  ChevronDown,
-  ChevronUp,
   RotateCw,
   RotateCcw,
   Plus,
@@ -72,13 +65,9 @@ const SM2_QUALITY_RATINGS: {
 ];
 
 export const StudyView: React.FC = () => {
-  const { setActiveFocusTaskId, setIsFocusRunning, setActiveTab } = useAppStore();
-  const [activePhaseId, setActivePhaseId] = useState<number>(1);
-  const [expandedDayId, setExpandedDayId] = useState<string | null>('day-3');
-
-  // Add new spaced repetition topic state
+  // Add new spaced repetition topic & subject state
   const [newTopicTitle, setNewTopicTitle] = useState('');
-  const [newTopicSubjectId, setNewTopicSubjectId] = useState('sub-ai');
+  const [newSubjectName, setNewSubjectName] = useState('');
 
   // Interactive Flashcards Deck state
   const [selectedDeckTopicId, setSelectedDeckTopicId] = useState<string>('all');
@@ -86,18 +75,17 @@ export const StudyView: React.FC = () => {
   const [isCardFlipped, setIsCardFlipped] = useState<boolean>(false);
   const [showHint, setShowHint] = useState<boolean>(false);
   const [showAddCardModal, setShowAddCardModal] = useState<boolean>(false);
-  const [cardTargetTopicId, setCardTargetTopicId] = useState<string>('top-1');
+  const [cardTargetTopicId, setCardTargetTopicId] = useState<string>('');
   const [newCardQuestion, setNewCardQuestion] = useState<string>('');
   const [newCardAnswer, setNewCardAnswer] = useState<string>('');
   const [newCardCode, setNewCardCode] = useState<string>('');
   const [newCardHint, setNewCardHint] = useState<string>('');
   const [lastRatedFeedback, setLastRatedFeedback] = useState<string>('');
 
-  const days = useLiveQuery(() => db.courseDays.toArray(), []) || [];
   const subjects = useLiveQuery(() => db.subjects.toArray(), []) || [];
   const topics = useLiveQuery(() => db.topics.toArray(), []) || [];
 
-  // Flatten flashcards across selected topic(s), falling back to SEED_TOPICS if a topic has none yet
+  // Flatten flashcards across selected personal topic(s)
   const deckCards = useMemo(() => {
     const list: { topic: Topic; card: FlashcardItem }[] = [];
     const targetTopics =
@@ -106,19 +94,7 @@ export const StudyView: React.FC = () => {
         : topics.filter((t) => t.id === selectedDeckTopicId);
 
     targetTopics.forEach((topic) => {
-      const seedFallback = SEED_TOPICS.find((s) => s.id === topic.id)?.flashcards;
-      const cards =
-        topic.flashcards && topic.flashcards.length > 0
-          ? topic.flashcards
-          : seedFallback && seedFallback.length > 0
-          ? seedFallback
-          : [
-              {
-                id: `auto-${topic.id}`,
-                question: `Explain the core architecture, mathematical intuition, and engineering trade-offs of "${topic.title}".`,
-                answer: `Key review checklist for ${topic.title}: 1) Define primary equations/complexity, 2) Identify production bottlenecks, 3) Write a clean implementation from scratch.`,
-              },
-            ];
+      const cards = topic.flashcards || [];
       cards.forEach((card) => {
         list.push({ topic, card });
       });
@@ -128,45 +104,6 @@ export const StudyView: React.FC = () => {
 
   const safeCardIndex = deckCards.length > 0 ? Math.min(currentCardIndex, deckCards.length - 1) : 0;
   const activeDeckEntry = deckCards[safeCardIndex] || null;
-
-  const filteredDays = days
-    .filter((d) => activePhaseId === 0 || d.phaseId === activePhaseId)
-    .sort((a, b) => a.dayNumber - b.dayNumber);
-
-  // Compute total sessions completed
-  const totalSessions = 160;
-  let completedSessions = 0;
-  days.forEach((d) => {
-    d.sessions.forEach((s) => {
-      if (s.completed) completedSessions++;
-    });
-  });
-  const progressPct = Math.round((completedSessions / totalSessions) * 100);
-
-  // Toggle session task completion & persist to both IndexedDB and localStorage
-  const toggleSession = async (dayId: string, sessionId: string) => {
-    const day = days.find((d) => d.id === dayId);
-    if (!day) return;
-
-    const updatedSessions = day.sessions.map((s) =>
-      s.id === sessionId ? { ...s, completed: !s.completed } : s
-    );
-    const allDone = updatedSessions.every((s) => s.completed);
-
-    await db.courseDays.update(dayId, {
-      sessions: updatedSessions,
-      completed: allDone,
-    });
-
-    try {
-      const savedMap = JSON.parse(localStorage.getItem('routineos_bootcamp_progress') || '{}');
-      const target = updatedSessions.find((s) => s.id === sessionId);
-      if (target) savedMap[sessionId] = target.completed;
-      localStorage.setItem('routineos_bootcamp_progress', JSON.stringify(savedMap));
-    } catch {
-      // ignore storage errors
-    }
-  };
 
   /**
    * Authentic SuperMemo SM-2 Spaced Repetition Algorithm (Recall Quality 0..5)
@@ -179,7 +116,6 @@ export const StudyView: React.FC = () => {
     const prevReps = topic.repetitions ?? (topic.revisionStage || 0);
     const prevInterval = topic.intervalDays ?? 1;
 
-    // SM-2 Ease Factor update formula
     const newEF = Math.max(
       1.3,
       Number((prevEF + (0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02))).toFixed(2))
@@ -190,7 +126,6 @@ export const StudyView: React.FC = () => {
     let newStage = topic.revisionStage || 1;
 
     if (quality < 3) {
-      // Failed recall: reset repetitions to 0 and review tomorrow (1 day)
       newReps = 0;
       newInterval = 1;
       newStage = 1;
@@ -237,16 +172,37 @@ export const StudyView: React.FC = () => {
     }
   };
 
+  const handleAddSubject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newSubjectName.trim();
+    if (!trimmed) return;
+    await db.subjects.add({
+      id: `sub-${Date.now()}`,
+      name: trimmed,
+      color: '#6366f1',
+      progressPercentage: 0,
+    });
+    setNewSubjectName('');
+  };
+
+  const handleDeleteSubject = async (id: string) => {
+    await db.subjects.delete(id);
+  };
+
+  const handleUpdateSubjectProgress = async (id: string, progressPercentage: number) => {
+    await db.subjects.update(id, { progressPercentage });
+  };
+
   const handleAddTopic = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTopicTitle.trim()) return;
+    const trimmed = newTopicTitle.trim();
+    if (!trimmed) return;
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
     const newId = `top-${Date.now()}`;
-    const trimmed = newTopicTitle.trim();
     await db.topics.add({
       id: newId,
-      subjectId: newTopicSubjectId,
+      subjectId: subjects[0]?.id || 'general',
       title: trimmed,
       status: 'in_progress',
       revisionStage: 1,
@@ -255,21 +211,24 @@ export const StudyView: React.FC = () => {
       intervalDays: 1,
       lastRevisedDate: new Date().toISOString().split('T')[0],
       nextRevisionDate: tomorrow.toISOString().split('T')[0],
-      flashcards: [
-        {
-          id: `fc-${Date.now()}`,
-          question: `What are the core principles, equations, and edge cases of ${trimmed}?`,
-          answer: `Summarize the mechanism, time/space complexity, and practical implementation details for ${trimmed}.`,
-        },
-      ],
+      flashcards: [],
     });
     setNewTopicTitle('');
+    setCardTargetTopicId(newId);
+  };
+
+  const handleDeleteTopic = async (id: string) => {
+    await db.topics.delete(id);
+    if (selectedDeckTopicId === id) {
+      setSelectedDeckTopicId('all');
+    }
   };
 
   const handleCreateFlashcard = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newCardQuestion.trim() || !newCardAnswer.trim() || !cardTargetTopicId) return;
-    const topic = await db.topics.get(cardTargetTopicId);
+    const targetId = cardTargetTopicId || topics[0]?.id;
+    if (!newCardQuestion.trim() || !newCardAnswer.trim() || !targetId) return;
+    const topic = await db.topics.get(targetId);
     if (!topic) return;
 
     const newCard: FlashcardItem = {
@@ -280,12 +239,9 @@ export const StudyView: React.FC = () => {
       hint: newCardHint.trim() || undefined,
     };
 
-    const existingCards =
-      topic.flashcards && topic.flashcards.length > 0
-        ? topic.flashcards
-        : SEED_TOPICS.find((s) => s.id === topic.id)?.flashcards || [];
+    const existingCards = topic.flashcards || [];
 
-    await db.topics.update(cardTargetTopicId, {
+    await db.topics.update(targetId, {
       flashcards: [...existingCards, newCard],
     });
 
@@ -294,90 +250,49 @@ export const StudyView: React.FC = () => {
     setNewCardCode('');
     setNewCardHint('');
     setShowAddCardModal(false);
-    setSelectedDeckTopicId(cardTargetTopicId);
+    setSelectedDeckTopicId(targetId);
   };
 
   const handleDeleteCurrentCard = async () => {
     if (!activeDeckEntry) return;
     const { topic, card } = activeDeckEntry;
-    const currentList =
-      topic.flashcards && topic.flashcards.length > 0
-        ? topic.flashcards
-        : SEED_TOPICS.find((s) => s.id === topic.id)?.flashcards || [];
-    if (currentList.length <= 1) return;
-
+    const currentList = topic.flashcards || [];
     const updated = currentList.filter((c) => c.id !== card.id);
     await db.topics.update(topic.id, { flashcards: updated });
     setIsCardFlipped(false);
     setCurrentCardIndex(0);
   };
 
-  // Launch focus Pomodoro on a session
-  const startSessionFocus = async (day: CourseDay, session: BootcampSession) => {
-    const existing = await db.tasks.get(`bootcamp-${session.id}`);
-    if (!existing) {
-      await db.tasks.add({
-        id: `bootcamp-${session.id}`,
-        title: `${day.date} (${day.title.split(':')[0]}): ${session.title}`,
-        priority: 'high',
-        status: 'doing',
-        estimatedMinutes: session.durationMin,
-        category: 'Study',
-        subtasks: [],
-        priorityScore: 92,
-        createdAt: new Date().toISOString(),
-      });
-    }
-    setActiveFocusTaskId(`bootcamp-${session.id}`);
-    setIsFocusRunning(true);
-    setActiveTab('focus');
-  };
-
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-16">
-      {/* Course Header Banner */}
+      {/* Personal Study Header Banner */}
       <div className="p-5 sm:p-6 lg:p-8 rounded-2xl bg-gradient-to-r from-indigo-50 via-white to-emerald-50 dark:from-slate-900 dark:via-[#131d33] dark:to-[#0a2e26] border border-slate-200 dark:border-white/[0.08] shadow-sm dark:shadow-xl">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-2">
             <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400 tracking-wide">
               <GraduationCap className="w-4 h-4" />
-              <span>Seeded Bootcamp Curriculum (Oct 23 – Dec 1)</span>
+              <span>Personal Study Workspace</span>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-              40-Day Pure AI Engineer Bootcamp & SM-2 Flashcards
+              Your Subjects, Topics &amp; SM-2 Flashcards
             </h1>
             <p className="text-xs lg:text-sm text-slate-600 dark:text-slate-300 max-w-3xl leading-relaxed">
-              5 comprehensive phases from mathematical fundamentals to scaled transformers, agentic RAG systems, and vLLM production inference serving—paired with interactive Spaced Repetition (SM-2) Q&A flashcards.
+              Add your own study subjects, revision topics, and active-recall flashcards scheduled with the SM-2 spaced repetition algorithm.
             </p>
           </div>
 
-          {/* Progress Ring / Bar */}
-          <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 shrink-0 min-w-[230px]">
-            <div className="flex items-center justify-between text-xs font-medium text-slate-400 mb-1.5">
-              <span>Bootcamp Progress</span>
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-emerald-400 font-bold">{progressPct}%</span>
-                <button
-                  onClick={() => resetBootcampSection()}
-                  className="flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium text-rose-300 bg-rose-950/50 border border-rose-500/30 hover:bg-rose-900/60 transition"
-                  title="Reset all 160 sessions"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>Reset</span>
-                </button>
-              </div>
+          <div className="grid grid-cols-3 gap-2.5 shrink-0">
+            <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 text-center min-w-[82px]">
+              <div className="text-lg font-black font-mono text-indigo-400">{subjects.length}</div>
+              <div className="text-[10px] text-slate-400 uppercase">Subjects</div>
             </div>
-            <div className="w-full bg-slate-800 h-2.5 rounded-full overflow-hidden">
-              <div
-                className="bg-gradient-to-r from-indigo-500 to-emerald-400 h-full rounded-full transition-all duration-500"
-                style={{ width: `${progressPct}%` }}
-              />
+            <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 text-center min-w-[82px]">
+              <div className="text-lg font-black font-mono text-emerald-400">{topics.length}</div>
+              <div className="text-[10px] text-slate-400 uppercase">Topics</div>
             </div>
-            <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500 font-mono">
-              <span>
-                {completedSessions} / {totalSessions} sessions
-              </span>
-              <span>40 Days</span>
+            <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 text-center min-w-[82px]">
+              <div className="text-lg font-black font-mono text-amber-400">{deckCards.length}</div>
+              <div className="text-[10px] text-slate-400 uppercase">Cards</div>
             </div>
           </div>
         </div>
@@ -393,71 +308,72 @@ export const StudyView: React.FC = () => {
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-sm sm:text-base font-bold text-slate-100">
-                  Interactive Spaced Repetition (SM-2) Flashcards Deck
+                  Spaced Repetition (SM-2) Flashcards
                 </h2>
                 <span className="px-2 py-0.5 rounded-md bg-emerald-950/80 border border-emerald-500/30 text-[10px] font-mono font-semibold text-emerald-300">
                   {deckCards.length} Cards
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                Quiz yourself with active recall before rating recall quality (0–5) to schedule your next SM-2 revision interval.
+                Quiz yourself with active recall and rate recall quality (0–5) to schedule your next revision.
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                if (topics.length > 0) setCardTargetTopicId(topics[0].id);
-                setShowAddCardModal(!showAddCardModal);
-              }}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 transition"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add Flashcard</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            disabled={topics.length === 0}
+            onClick={() => {
+              if (topics.length > 0 && !cardTargetTopicId) setCardTargetTopicId(topics[0].id);
+              setShowAddCardModal(!showAddCardModal);
+            }}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 transition"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Flashcard</span>
+          </button>
         </div>
 
         {/* Topic Filter Selector Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedDeckTopicId('all');
-              setCurrentCardIndex(0);
-              setIsCardFlipped(false);
-              setShowHint(false);
-            }}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap border transition ${
-              selectedDeckTopicId === 'all'
-                ? 'bg-indigo-600 text-white border-indigo-500'
-                : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
-            }`}
-          >
-            All Topics ({topics.length})
-          </button>
-          {topics.map((t) => (
+        {topics.length > 0 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
             <button
-              key={t.id}
               type="button"
               onClick={() => {
-                setSelectedDeckTopicId(t.id);
+                setSelectedDeckTopicId('all');
                 setCurrentCardIndex(0);
                 setIsCardFlipped(false);
                 setShowHint(false);
               }}
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap border transition ${
-                selectedDeckTopicId === t.id
-                  ? 'bg-emerald-600 text-white border-emerald-500'
+                selectedDeckTopicId === 'all'
+                  ? 'bg-indigo-600 text-white border-indigo-500'
                   : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
               }`}
             >
-              {t.title}
+              All Topics ({topics.length})
             </button>
-          ))}
-        </div>
+            {topics.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => {
+                  setSelectedDeckTopicId(t.id);
+                  setCurrentCardIndex(0);
+                  setIsCardFlipped(false);
+                  setShowHint(false);
+                }}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap border transition ${
+                  selectedDeckTopicId === t.id
+                    ? 'bg-emerald-600 text-white border-emerald-500'
+                    : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
+                }`}
+              >
+                {t.title}
+              </button>
+            ))}
+          </div>
+        )}
 
         {lastRatedFeedback && (
           <div className="p-3 rounded-xl bg-emerald-950/70 border border-emerald-500/40 text-emerald-200 text-xs font-semibold flex items-center gap-2">
@@ -467,14 +383,14 @@ export const StudyView: React.FC = () => {
         )}
 
         {/* Add Custom Flashcard Form */}
-        {showAddCardModal && (
+        {showAddCardModal && topics.length > 0 && (
           <form
             onSubmit={handleCreateFlashcard}
             className="p-4 rounded-xl bg-slate-900/90 border border-indigo-500/40 space-y-3"
           >
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-indigo-300">
-                Create New Q&A Flashcard
+                Create New Q&amp;A Flashcard
               </span>
               <button
                 type="button"
@@ -489,7 +405,7 @@ export const StudyView: React.FC = () => {
               <div>
                 <label className="text-[11px] text-slate-400 block mb-1">Topic</label>
                 <select
-                  value={cardTargetTopicId}
+                  value={cardTargetTopicId || topics[0]?.id || ''}
                   onChange={(e) => setCardTargetTopicId(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100"
                 >
@@ -508,7 +424,7 @@ export const StudyView: React.FC = () => {
                   type="text"
                   value={newCardHint}
                   onChange={(e) => setNewCardHint(e.target.value)}
-                  placeholder="e.g., Think about matrix rank r << d..."
+                  placeholder="Optional memory cue..."
                   className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100"
                 />
               </div>
@@ -523,7 +439,7 @@ export const StudyView: React.FC = () => {
                 required
                 value={newCardQuestion}
                 onChange={(e) => setNewCardQuestion(e.target.value)}
-                placeholder="Ask a specific conceptual, mathematical, or coding question..."
+                placeholder="Write your question..."
                 className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100"
               />
             </div>
@@ -538,19 +454,19 @@ export const StudyView: React.FC = () => {
                   rows={2}
                   value={newCardAnswer}
                   onChange={(e) => setNewCardAnswer(e.target.value)}
-                  placeholder="Clear, concise explanation..."
+                  placeholder="Write the answer..."
                   className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100"
                 />
               </div>
               <div>
                 <label className="text-[11px] text-slate-400 block mb-1">
-                  Optional PyTorch / SQL / Formula Snippet
+                  Optional Code / Formula Snippet
                 </label>
                 <textarea
                   rows={2}
                   value={newCardCode}
                   onChange={(e) => setNewCardCode(e.target.value)}
-                  placeholder="e.g., attn = F.softmax(Q @ K.T / sqrt(d_k), dim=-1)"
+                  placeholder="Optional code or formula..."
                   className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-emerald-300"
                 />
               </div>
@@ -561,7 +477,7 @@ export const StudyView: React.FC = () => {
                 type="submit"
                 className="px-4 py-2 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 transition"
               >
-                Save Flashcard to Topic
+                Save Flashcard
               </button>
             </div>
           </form>
@@ -578,7 +494,6 @@ export const StudyView: React.FC = () => {
                   : 'bg-gradient-to-br from-white to-slate-50 dark:from-slate-900 dark:to-slate-950 border-indigo-200 dark:border-indigo-500/30 hover:border-indigo-400 dark:hover:border-indigo-500/60'
               }`}
             >
-              {/* Card Top Metadata Bar */}
               <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-200 dark:border-slate-800/80">
                 <div className="flex items-center gap-2 min-w-0">
                   <span
@@ -606,7 +521,6 @@ export const StudyView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Card Body */}
               <div className="py-6 space-y-4">
                 <div className="text-sm sm:text-base font-bold text-slate-900 dark:text-white leading-relaxed">
                   Q: {activeDeckEntry.card.question}
@@ -621,9 +535,7 @@ export const StudyView: React.FC = () => {
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-950/50 border border-amber-500/30 text-amber-200 text-xs cursor-pointer"
                   >
                     <Lightbulb className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                    <span>
-                      {showHint ? `Hint: ${activeDeckEntry.card.hint}` : 'Show Hint'}
-                    </span>
+                    <span>{showHint ? `Hint: ${activeDeckEntry.card.hint}` : 'Show Hint'}</span>
                   </div>
                 )}
 
@@ -631,7 +543,7 @@ export const StudyView: React.FC = () => {
                   <div className="pt-3 border-t border-slate-800/90 space-y-3 animate-in fade-in duration-150">
                     <div className="text-xs sm:text-sm text-emerald-100 leading-relaxed bg-emerald-950/30 border border-emerald-500/20 p-4 rounded-xl">
                       <span className="font-bold text-emerald-400 block mb-1 uppercase text-[10px] tracking-wider font-mono">
-                        Key Answer & Intuition
+                        Answer
                       </span>
                       {activeDeckEntry.card.answer}
                     </div>
@@ -640,7 +552,7 @@ export const StudyView: React.FC = () => {
                       <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 font-mono text-xs text-indigo-300 overflow-x-auto">
                         <div className="flex items-center gap-1.5 text-[10px] text-slate-500 mb-1.5">
                           <Code2 className="w-3.5 h-3.5 text-indigo-400" />
-                          <span>Implementation / Formula Reference</span>
+                          <span>Reference</span>
                         </div>
                         <pre className="whitespace-pre-wrap break-words">
                           {activeDeckEntry.card.codeSnippet}
@@ -651,7 +563,6 @@ export const StudyView: React.FC = () => {
                 )}
               </div>
 
-              {/* Card Footer Controls */}
               <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-800/80">
                 <button
                   type="button"
@@ -662,7 +573,7 @@ export const StudyView: React.FC = () => {
                   className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-indigo-600/90 hover:bg-indigo-500 text-xs font-semibold text-white transition"
                 >
                   <Eye className="w-3.5 h-3.5" />
-                  <span>{isCardFlipped ? 'Flip Back to Question' : 'Flip Card to Reveal Answer'}</span>
+                  <span>{isCardFlipped ? 'Flip Back' : 'Reveal Answer'}</span>
                 </button>
 
                 <div
@@ -674,9 +585,7 @@ export const StudyView: React.FC = () => {
                     onClick={() => {
                       setIsCardFlipped(false);
                       setShowHint(false);
-                      setCurrentCardIndex(
-                        (prev) => (prev - 1 + deckCards.length) % deckCards.length
-                      );
+                      setCurrentCardIndex((prev) => (prev - 1 + deckCards.length) % deckCards.length);
                     }}
                     className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
                     title="Previous Flashcard"
@@ -695,28 +604,25 @@ export const StudyView: React.FC = () => {
                   >
                     <ChevronRight className="w-4 h-4" />
                   </button>
-                  {deckCards.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={handleDeleteCurrentCard}
-                      className="p-1.5 rounded-lg bg-slate-900 hover:bg-rose-950/60 text-slate-400 hover:text-rose-300 border border-slate-800"
-                      title="Delete custom flashcard"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={handleDeleteCurrentCard}
+                    className="p-1.5 rounded-lg bg-slate-900 hover:bg-rose-950/60 text-slate-400 hover:text-rose-300 border border-slate-800"
+                    title="Delete flashcard"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               </div>
             </div>
 
-            {/* SM-2 Recall Quality Rating Bar (0 - 5) */}
             <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-slate-200">
                   Rate Your Recall Quality (SM-2 Algorithm 0–5):
                 </span>
                 <span className="text-[11px] text-slate-400">
-                  Schedules next revision interval & adjusts topic Ease Factor
+                  Schedules next revision interval &amp; adjusts Ease Factor
                 </span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
@@ -724,169 +630,28 @@ export const StudyView: React.FC = () => {
                   <button
                     key={item.q}
                     type="button"
-                    onClick={() =>
-                      handleRateTopicSM2(activeDeckEntry.topic.id, item.q, true)
-                    }
+                    onClick={() => handleRateTopicSM2(activeDeckEntry.topic.id, item.q, true)}
                     className={`p-2.5 rounded-xl border text-left transition active:scale-95 ${item.colorClass}`}
                   >
                     <div className="text-xs font-bold">{item.label}</div>
-                    <div className="text-[10px] opacity-80 font-mono mt-0.5">
-                      {item.desc}
-                    </div>
+                    <div className="text-[10px] opacity-80 font-mono mt-0.5">{item.desc}</div>
                   </button>
                 ))}
               </div>
             </div>
           </div>
-        ) : null}
+        ) : (
+          <div className="p-8 rounded-xl bg-slate-900/50 border border-dashed border-slate-800 text-center space-y-2">
+            <p className="text-xs text-slate-400">
+              {topics.length === 0
+                ? 'Add a study topic below first, then create flashcards for active recall.'
+                : 'No flashcards in this topic yet. Click "Add Flashcard" above to create your first card.'}
+            </p>
+          </div>
+        )}
       </div>
 
-      {/* Phase Filter Tabs */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-2 custom-scrollbar">
-        <button
-          onClick={() => setActivePhaseId(0)}
-          className={`px-3.5 py-2 text-xs font-semibold rounded-xl whitespace-nowrap transition border ${
-            activePhaseId === 0
-              ? 'bg-white text-slate-900 border-white shadow-sm'
-              : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
-          }`}
-        >
-          All 40 Days
-        </button>
-        {BOOTCAMP_PHASES.map((phase) => (
-          <button
-            key={phase.id}
-            onClick={() => setActivePhaseId(phase.id)}
-            className={`px-3.5 py-2 text-xs font-semibold rounded-xl whitespace-nowrap transition border ${
-              activePhaseId === phase.id
-                ? 'bg-indigo-600 text-white border-indigo-500 shadow-sm'
-                : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
-            }`}
-          >
-            {phase.name}
-          </button>
-        ))}
-      </div>
-
-      {/* Days & Sessions Accordion Grid */}
-      <div className="space-y-3">
-        {filteredDays.map((day) => {
-          const isExpanded = expandedDayId === day.id;
-          const completedCount = day.sessions.filter((s) => s.completed).length;
-
-          return (
-            <div
-              key={day.id}
-              className={`rounded-2xl border transition-all ${
-                day.completed
-                  ? 'bg-slate-900/60 border-emerald-500/30'
-                  : isExpanded
-                  ? 'bg-slate-900 border-indigo-500/40 shadow-lg'
-                  : 'bg-slate-900/80 border-slate-800 hover:border-slate-700'
-              }`}
-            >
-              {/* Day Header Accordion */}
-              <div
-                onClick={() => setExpandedDayId(isExpanded ? null : day.id)}
-                className="flex items-center justify-between p-4 cursor-pointer select-none"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div
-                    className={`w-8 h-8 rounded-lg flex items-center justify-center font-mono text-xs font-bold shrink-0 ${
-                      day.completed
-                        ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
-                        : 'bg-slate-800 text-slate-300'
-                    }`}
-                  >
-                    D{day.dayNumber}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-mono text-slate-400">{day.date}</span>
-                      <span className="text-[11px] text-indigo-400 font-semibold">
-                        {day.phaseName.split(':')[0]}
-                      </span>
-                    </div>
-                    <h3 className="text-sm font-bold text-slate-100 truncate mt-0.5">
-                      {day.title}
-                    </h3>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3 shrink-0">
-                  <span className="text-xs font-mono text-slate-400">
-                    {completedCount}/4 done
-                  </span>
-                  {isExpanded ? (
-                    <ChevronUp className="w-4 h-4 text-slate-400" />
-                  ) : (
-                    <ChevronDown className="w-4 h-4 text-slate-400" />
-                  )}
-                </div>
-              </div>
-
-              {/* Sessions Details */}
-              {isExpanded && (
-                <div className="px-4 pb-4 pt-1 space-y-2 border-t border-slate-800/80">
-                  {day.sessions.map((session) => (
-                    <div
-                      key={session.id}
-                      className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl border transition ${
-                        session.completed
-                          ? 'bg-emerald-950/20 border-emerald-500/30 text-slate-300'
-                          : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-200'
-                      }`}
-                    >
-                      <div className="flex items-start gap-3 min-w-0">
-                        <button
-                          onClick={() => toggleSession(day.id, session.id)}
-                          className="mt-0.5 text-slate-500 hover:text-emerald-400 transition"
-                        >
-                          {session.completed ? (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                          ) : (
-                            <Circle className="w-4 h-4" />
-                          )}
-                        </button>
-                        <div className="min-w-0">
-                          <span
-                            className={`text-xs font-semibold block ${
-                              session.completed
-                                ? 'line-through text-slate-400'
-                                : 'text-slate-100'
-                            }`}
-                          >
-                            {session.title}
-                          </span>
-                          <span className="text-[11px] text-slate-400 block mt-0.5">
-                            {session.topic}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2.5 shrink-0 self-end sm:self-center">
-                        <span className="text-xs font-mono text-slate-400 flex items-center gap-1">
-                          <Clock className="w-3 h-3" />
-                          {session.durationMin}m
-                        </span>
-
-                        <button
-                          onClick={() => startSessionFocus(day, session)}
-                          className="px-2.5 py-1 text-xs font-semibold text-indigo-300 bg-indigo-950/70 hover:bg-indigo-900 border border-indigo-500/30 rounded-lg transition"
-                        >
-                          Pomodoro
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Spaced Repetition Revision Schedule & Subjects */}
+      {/* Spaced Repetition Revision Schedule & Personal Subjects */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div className="p-5 rounded-2xl bg-[#0f172a] border border-white/[0.07] space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-slate-800">
@@ -897,92 +662,106 @@ export const StudyView: React.FC = () => {
               </h3>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-[11px] text-slate-400 font-mono">SM-2 (0–5)</span>
-              <button
-                onClick={() => resetSubjectsAndTopicsSection()}
-                className="flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium text-rose-300 bg-rose-950/50 border border-rose-500/30 hover:bg-rose-900/60 transition"
-              >
-                <RotateCcw className="w-3 h-3" />
-                <span>Reset</span>
-              </button>
+              <span className="text-[11px] text-slate-400 font-mono">SM-2</span>
+              {topics.length > 0 && (
+                <button
+                  onClick={() => resetSubjectsAndTopicsSection()}
+                  className="flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium text-rose-300 bg-rose-950/50 border border-rose-500/30 hover:bg-rose-900/60 transition"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Reset</span>
+                </button>
+              )}
             </div>
           </div>
 
           <div className="space-y-2.5 text-xs">
-            {topics.map((topic) => {
-              const interval = topic.intervalDays || 1;
-              const ef = (topic.easeFactor ?? 2.5).toFixed(2);
-              const cardCount =
-                topic.flashcards?.length ||
-                SEED_TOPICS.find((s) => s.id === topic.id)?.flashcards?.length ||
-                1;
+            {topics.length === 0 ? (
+              <p className="text-xs text-slate-500 py-4 text-center">
+                No study topics added yet. Create your first topic below.
+              </p>
+            ) : (
+              topics.map((topic) => {
+                const interval = topic.intervalDays || 1;
+                const ef = (topic.easeFactor ?? 2.5).toFixed(2);
+                const cardCount = topic.flashcards?.length || 0;
 
-              return (
-                <div
-                  key={topic.id}
-                  className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <span className="font-semibold text-slate-200 block truncate">
-                        {topic.title}
-                      </span>
-                      <span className="text-[11px] text-slate-400 font-mono">
-                        Interval: {interval}d · EF: {ef} · Next:{' '}
-                        {topic.nextRevisionDate || 'Today'}
-                      </span>
-                    </div>
+                return (
+                  <div
+                    key={topic.id}
+                    className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="font-semibold text-slate-200 block truncate">
+                          {topic.title}
+                        </span>
+                        <span className="text-[11px] text-slate-400 font-mono">
+                          Interval: {interval}d · EF: {ef} · Next:{' '}
+                          {topic.nextRevisionDate || 'Today'}
+                        </span>
+                      </div>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedDeckTopicId(topic.id);
-                        setCurrentCardIndex(0);
-                        setIsCardFlipped(false);
-                        window.scrollTo({ top: 160, behavior: 'smooth' });
-                      }}
-                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-950/80 hover:bg-indigo-900 border border-indigo-500/30 text-indigo-300 text-[11px] font-semibold shrink-0 transition"
-                    >
-                      <Layers className="w-3 h-3" />
-                      <span>Quiz ({cardCount})</span>
-                    </button>
-                  </div>
-
-                  {/* Quick 0-5 Recall Rating Pills */}
-                  <div className="flex items-center justify-between gap-1 pt-1 border-t border-slate-800/80">
-                    <span className="text-[10px] text-slate-400">Quick SM-2 Recall:</span>
-                    <div className="flex items-center gap-1">
-                      {[0, 1, 2, 3, 4, 5].map((q) => (
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <button
-                          key={q}
                           type="button"
-                          onClick={() => handleRateTopicSM2(topic.id, q, false)}
-                          className={`w-6 h-6 rounded text-[11px] font-mono font-bold border transition ${
-                            q < 3
-                              ? 'bg-rose-950/50 border-rose-500/30 text-rose-300 hover:bg-rose-900'
-                              : q === 3
-                              ? 'bg-amber-950/50 border-amber-500/30 text-amber-300 hover:bg-amber-900'
-                              : 'bg-emerald-950/60 border-emerald-500/30 text-emerald-300 hover:bg-emerald-900'
-                          }`}
-                          title={`Rate recall quality ${q}/5`}
+                          onClick={() => {
+                            setSelectedDeckTopicId(topic.id);
+                            setCardTargetTopicId(topic.id);
+                            setCurrentCardIndex(0);
+                            setIsCardFlipped(false);
+                            if (cardCount === 0) setShowAddCardModal(true);
+                          }}
+                          className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-950/80 hover:bg-indigo-900 border border-indigo-500/30 text-indigo-300 text-[11px] font-semibold transition"
                         >
-                          {q}
+                          <Layers className="w-3 h-3" />
+                          <span>{cardCount > 0 ? `Quiz (${cardCount})` : 'Add Card'}</span>
                         </button>
-                      ))}
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteTopic(topic.id)}
+                          className="p-1 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-950/40 transition"
+                          title="Delete topic"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-1 pt-1 border-t border-slate-800/80">
+                      <span className="text-[10px] text-slate-400">Quick SM-2 Recall:</span>
+                      <div className="flex items-center gap-1">
+                        {[0, 1, 2, 3, 4, 5].map((q) => (
+                          <button
+                            key={q}
+                            type="button"
+                            onClick={() => handleRateTopicSM2(topic.id, q, false)}
+                            className={`w-6 h-6 rounded text-[11px] font-mono font-bold border transition ${
+                              q < 3
+                                ? 'bg-rose-950/50 border-rose-500/30 text-rose-300 hover:bg-rose-900'
+                                : q === 3
+                                ? 'bg-amber-950/50 border-amber-500/30 text-amber-300 hover:bg-amber-900'
+                                : 'bg-emerald-950/60 border-emerald-500/30 text-emerald-300 hover:bg-emerald-900'
+                            }`}
+                            title={`Rate recall quality ${q}/5`}
+                          >
+                            {q}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </div>
 
-          {/* Quick Add Topic for Spaced Repetition */}
           <form onSubmit={handleAddTopic} className="pt-2 border-t border-slate-800 flex gap-2">
             <input
               type="text"
               value={newTopicTitle}
               onChange={(e) => setNewTopicTitle(e.target.value)}
-              placeholder="Add topic to spaced repetition (e.g., BPE Tokenizer)..."
+              placeholder="Add a study topic to track..."
               className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
             />
             <button
@@ -995,48 +774,74 @@ export const StudyView: React.FC = () => {
           </form>
         </div>
 
-        {/* Subjects & Exam Tracker */}
-        <div className="p-5 rounded-2xl bg-[#0f172a] border border-white/[0.07] space-y-3">
+        {/* Personal Subjects Tracker */}
+        <div className="p-5 rounded-2xl bg-[#0f172a] border border-white/[0.07] space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-slate-800">
             <div className="flex items-center gap-2">
               <BookOpen className="w-4 h-4 text-indigo-400" />
-              <h3 className="text-sm font-bold text-slate-100">Core Subject Mastery</h3>
+              <h3 className="text-sm font-bold text-slate-100">My Subjects</h3>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] text-slate-400">
-                {subjects.length} active subjects
-              </span>
-              <button
-                onClick={() => resetSubjectsAndTopicsSection()}
-                className="flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium text-rose-300 bg-rose-950/50 border border-rose-500/30 hover:bg-rose-900/60 transition"
-              >
-                <RotateCcw className="w-3 h-3" />
-                <span>Reset</span>
-              </button>
-            </div>
+            <span className="text-[11px] text-slate-400">
+              {subjects.length} {subjects.length === 1 ? 'subject' : 'subjects'}
+            </span>
           </div>
 
           <div className="space-y-2.5">
-            {subjects.map((sub) => (
-              <div
-                key={sub.id}
-                className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-1.5"
-              >
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-slate-200">{sub.name}</span>
-                  <span className="font-mono text-emerald-400 font-bold">
-                    {sub.progressPercentage}%
-                  </span>
-                </div>
-                <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-indigo-500"
-                    style={{ width: `${sub.progressPercentage}%` }}
+            {subjects.length === 0 ? (
+              <p className="text-xs text-slate-500 py-4 text-center">
+                No subjects added yet. Add your classes, exams, or skills below.
+              </p>
+            ) : (
+              subjects.map((sub) => (
+                <div
+                  key={sub.id}
+                  className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2"
+                >
+                  <div className="flex items-center justify-between text-xs gap-2">
+                    <span className="font-semibold text-slate-200 truncate">{sub.name}</span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-mono text-emerald-400 font-bold">
+                        {sub.progressPercentage}%
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSubject(sub.id)}
+                        className="text-slate-500 hover:text-rose-400 transition"
+                        title="Delete subject"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={sub.progressPercentage}
+                    onChange={(e) => handleUpdateSubjectProgress(sub.id, Number(e.target.value))}
+                    className="w-full accent-indigo-500 cursor-pointer"
                   />
                 </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
+
+          <form onSubmit={handleAddSubject} className="pt-2 border-t border-slate-800 flex gap-2">
+            <input
+              type="text"
+              value={newSubjectName}
+              onChange={(e) => setNewSubjectName(e.target.value)}
+              placeholder="Add a subject (e.g., Math, Design, Languages)..."
+              className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+            />
+            <button
+              type="submit"
+              className="px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg flex items-center gap-1 shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add</span>
+            </button>
+          </form>
         </div>
       </div>
     </div>

@@ -4,12 +4,12 @@ import {
   db,
   resetHealthScoreSection,
   resetTasksSection,
-  resetBootcampSection,
   resetHabitsSection,
   resetRoutineBlocksSection,
   resetMoodsSection,
 } from '../db';
 import { useAppStore } from '../store/useAppStore';
+import { useAuth } from '../context/AuthContext';
 import { calculateRoutineHealthScore } from '../utils/healthScore';
 import { evaluateDeadlineRisk } from '../utils/priorityScorer';
 import { AdaptiveRescheduleCard } from '../components/common/AdaptiveRescheduleCard';
@@ -21,21 +21,24 @@ import {
   ArrowRight,
   Flame,
   Zap,
-  GraduationCap,
+  CalendarClock,
   AlertTriangle,
   Play,
   TrendingUp,
   RotateCcw,
+  Plus,
 } from 'lucide-react';
 import { EnergyLevel, MoodEmoji } from '../types';
 
 export const DashboardView: React.FC = () => {
+  const { user } = useAuth();
   const {
     activeProfileId,
     setActiveTab,
     setIsWhatNowOpen,
     setActiveFocusTaskId,
     setIsFocusRunning,
+    setIsQuickAddOpen,
   } = useAppStore();
 
   const [selectedMood, setSelectedMood] = useState<MoodEmoji>('⚡');
@@ -53,16 +56,21 @@ export const DashboardView: React.FC = () => {
     }, 1800);
   };
 
+  const routines = useLiveQuery(() => db.routines.toArray(), []) || [];
+  const currentRoutine = routines.find((r) => r.id === activeProfileId) || routines[0];
   const tasks = useLiveQuery(() => db.tasks.toArray(), []) || [];
   const blocks = useLiveQuery(
-    () => db.blocks.where('profileId').equals(activeProfileId).toArray(),
+    async () =>
+      activeProfileId
+        ? db.blocks.where('profileId').equals(activeProfileId).toArray()
+        : [],
     [activeProfileId]
   ) || [];
   const habits = useLiveQuery(() => db.habits.toArray(), []) || [];
   const habitLogs = useLiveQuery(() => db.habitLogs.toArray(), []) || [];
-  const course = useLiveQuery(() => db.courses.get('bootcamp-40'), []);
-  const courseDays = useLiveQuery(() => db.courseDays.toArray(), []) || [];
   const healthLogs = useLiveQuery(() => db.healthLogs.toArray(), []) || [];
+
+  const sortedBlocks = [...blocks].sort((a, b) => a.startTime.localeCompare(b.startTime));
 
   const todayStr = new Date().toISOString().split('T')[0];
   const validHabitIds = new Set(habits.map((h) => h.id));
@@ -75,46 +83,38 @@ export const DashboardView: React.FC = () => {
   const completedHabitsCount = todayHabitLogs.filter((h) => h.completed).length;
   const bestStreakMax = habits.reduce((max, h) => Math.max(max, h.bestStreak ?? h.streak ?? 0), 0);
 
-  // Calculate bootcamp overall progress
-  const totalBootcampSessions = 160;
-  let completedBootcampSessions = 0;
-  courseDays.forEach((d) => {
-    d.sessions.forEach((s) => {
-      if (s.completed) completedBootcampSessions++;
-    });
-  });
-  const bootcampProgressPct = Math.round(
-    (completedBootcampSessions / totalBootcampSessions) * 100
-  );
-
-  const todayHealth = healthLogs.find((h) => h.date === todayStr) || healthLogs[0];
+  const todayHealth = healthLogs.find((h) => h.date === todayStr);
 
   const healthData = healthResetOverride
     ? calculateRoutineHealthScore({
         sleepHours: 0,
         tasksCompletedToday: 0,
-        tasksTotalToday: tasks.length || 6,
+        tasksTotalToday: tasks.length,
         studyMinutesToday: 0,
         exerciseMinutesToday: 0,
         waterOzToday: 0,
         habitsCompletedToday: 0,
-        habitsTotalToday: habits.length || 6,
+        habitsTotalToday: habits.length,
         routineAdherenceRate: 0,
       })
     : calculateRoutineHealthScore({
-        sleepHours: todayHealth ? todayHealth.sleepHours : 7.5,
+        sleepHours: todayHealth ? todayHealth.sleepHours : 0,
         tasksCompletedToday: completedTasks,
         tasksTotalToday: tasks.length,
-        studyMinutesToday: completedBootcampSessions > 0 ? 210 : completedTasks * 45,
-        exerciseMinutesToday: todayHealth ? todayHealth.exerciseMinutes : 45,
-        waterOzToday: todayHealth ? todayHealth.waterOz : 90,
+        studyMinutesToday: completedTasks * 30,
+        exerciseMinutesToday: todayHealth ? todayHealth.exerciseMinutes : 0,
+        waterOzToday: todayHealth ? todayHealth.waterOz : 0,
         habitsCompletedToday: completedHabitsCount,
         habitsTotalToday: habits.length,
         routineAdherenceRate:
-          completedTasks === 0 && completedHabitsCount === 0 && completedBootcampSessions === 0
+          completedTasks === 0 && completedHabitsCount === 0
             ? 0
-            : 0.88,
+            : Math.min(1, (completedTasks + completedHabitsCount) / Math.max(1, tasks.length + habits.length)),
       });
+
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const firstName = user?.displayName?.split(' ')[0];
 
   // Toggle habit
   const toggleHabit = async (habitId: string) => {
@@ -181,9 +181,7 @@ export const DashboardView: React.FC = () => {
     await Promise.all([
       resetHealthScoreSection(),
       resetTasksSection(),
-      resetBootcampSection(),
       resetHabitsSection(),
-      resetRoutineBlocksSection(activeProfileId),
       resetMoodsSection(),
     ]);
     window.dispatchEvent(new Event('routineos-health-reset'));
@@ -201,11 +199,6 @@ export const DashboardView: React.FC = () => {
   const handleResetTasks = async () => {
     await resetTasksSection();
     triggerResetToast('tasks');
-  };
-
-  const handleResetBootcamp = async () => {
-    await resetBootcampSection();
-    triggerResetToast('bootcamp');
   };
 
   const handleResetHabits = async () => {
@@ -237,39 +230,42 @@ export const DashboardView: React.FC = () => {
           <div className="space-y-1.5 sm:space-y-2 min-w-0">
             <div className="flex items-center gap-2 text-[11px] sm:text-xs text-emerald-700 dark:text-emerald-400 font-semibold tracking-wide">
               <span className="truncate">
-                Routine Active · Day {course?.currentDay ?? 1} of 40-Day AI Bootcamp
+                Private Workspace · {currentRoutine ? currentRoutine.name : 'No Routine Yet'}
               </span>
             </div>
             <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight leading-snug">
-              Good morning. You are on track with high momentum.
+              {greeting}
+              {firstName ? `, ${firstName}` : ''}.
             </h1>
             <p className="text-xs lg:text-sm text-slate-600 dark:text-slate-300 max-w-2xl leading-relaxed">
-              Today includes 4 structured sessions: Vector Calculus, PyTorch Scaled Dot-Product Attention, ArXiv reading, and evening spaced recall.
+              {sortedBlocks.length > 0 || tasks.length > 0
+                ? `You have ${sortedBlocks.length} scheduled routine ${sortedBlocks.length === 1 ? 'block' : 'blocks'}, ${pendingTasks.length} pending ${pendingTasks.length === 1 ? 'task' : 'tasks'}, and ${habits.length} daily ${habits.length === 1 ? 'habit' : 'habits'} in your personal space.`
+                : 'Your private space is ready. Build your own daily routine blocks, add your tasks, and track the habits that matter to you.'}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
-              onClick={() => setIsWhatNowOpen(true)}
+              onClick={() => setActiveTab('routine')}
               className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 text-xs sm:text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-500 rounded-xl shadow-lg shadow-indigo-600/30 active:scale-95 transition whitespace-nowrap"
             >
-              <Compass className="w-4 h-4 text-indigo-100 shrink-0" />
-              <span>What should I do now?</span>
+              <CalendarClock className="w-4 h-4 text-indigo-100 shrink-0" />
+              <span>{sortedBlocks.length > 0 ? 'Edit My Routine' : 'Set Up My Routine'}</span>
             </button>
             <button
-              onClick={() => setActiveTab('study')}
+              onClick={() => setIsWhatNowOpen(true)}
               className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold text-slate-200 bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 rounded-xl transition whitespace-nowrap"
             >
-              <GraduationCap className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span>Bootcamp</span>
+              <Compass className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>What Now?</span>
             </button>
             <button
               onClick={handleResetAllBanner}
               className="flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-slate-300 hover:text-white bg-slate-900/90 hover:bg-rose-950/60 border border-slate-700/80 hover:border-rose-500/40 rounded-xl transition whitespace-nowrap"
-              title="Reset all dashboard widgets to zero"
+              title="Reset today's progress metrics to zero"
             >
               <RotateCcw className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-              <span>{resetFeedback === 'hero' ? 'Reset Done!' : 'Reset All'}</span>
+              <span>{resetFeedback === 'hero' ? 'Reset Done!' : 'Reset Today'}</span>
             </button>
           </div>
         </div>
@@ -280,9 +276,9 @@ export const DashboardView: React.FC = () => {
         {/* Metric 1: Routine Health Score */}
         <div className="p-3.5 sm:p-4 rounded-xl bg-slate-900/80 border border-white/[0.06] flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between gap-1.5">
-            <span className="text-[11px] sm:text-xs font-medium text-slate-400 flex items-center gap-1 truncate">
+            <span className="text-[11px] sm:text-xs font-medium text-slate-400 flex items-center gap-1.5 whitespace-nowrap">
               <TrendingUp className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span className="truncate">Health Score</span>
+              <span>Health Score</span>
             </span>
             <button
               onClick={handleResetHealthScore}
@@ -310,9 +306,9 @@ export const DashboardView: React.FC = () => {
         {/* Metric 2: Today's Tasks */}
         <div className="p-3.5 sm:p-4 rounded-xl bg-slate-900/80 border border-white/[0.06] flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between gap-1.5">
-            <span className="text-[11px] sm:text-xs font-medium text-slate-400 flex items-center gap-1 truncate">
+            <span className="text-[11px] sm:text-xs font-medium text-slate-400 flex items-center gap-1.5 whitespace-nowrap">
               <CheckCircle2 className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-              <span className="truncate">Tasks Done</span>
+              <span>Tasks Done</span>
             </span>
             <button
               onClick={handleResetTasks}
@@ -329,49 +325,44 @@ export const DashboardView: React.FC = () => {
               <span className="text-xs text-slate-400 font-normal"> / {tasks.length}</span>
             </span>
           </div>
-          <p className="text-[11px] text-slate-400 mt-1 truncate">
-            {pendingTasks.length} pending high-priority
+          <p className="text-[11px] text-slate-400 mt-1">
+            {pendingTasks.length} pending
           </p>
         </div>
 
-        {/* Metric 3: Bootcamp Progress */}
+        {/* Metric 3: Routine Blocks */}
         <div className="p-3.5 sm:p-4 rounded-xl bg-slate-900/80 border border-white/[0.06] flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between gap-1.5">
-            <span className="text-[11px] sm:text-xs font-medium text-slate-400 flex items-center gap-1 truncate">
-              <GraduationCap className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              <span className="truncate">Bootcamp</span>
+            <span className="text-[11px] sm:text-xs font-medium text-slate-400 flex items-center gap-1.5 whitespace-nowrap">
+              <Clock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span>Routine Blocks</span>
             </span>
             <button
-              onClick={handleResetBootcamp}
-              className="flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-md text-[10px] sm:text-[11px] font-medium text-slate-400 hover:text-rose-300 bg-slate-800/70 hover:bg-rose-950/50 border border-slate-700/60 hover:border-rose-500/30 transition shrink-0"
-              title="Reset Bootcamp Momentum"
+              onClick={() => setActiveTab('routine')}
+              className="px-1.5 sm:px-2 py-0.5 rounded-md text-[10px] sm:text-[11px] font-medium text-indigo-300 bg-indigo-950/60 hover:bg-indigo-900/70 border border-indigo-500/30 transition shrink-0"
             >
-              <RotateCcw className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
-              <span>{resetFeedback === 'bootcamp' ? 'Reset!' : 'Reset'}</span>
+              Edit
             </button>
           </div>
-          <div className="mt-2 flex items-baseline gap-1">
+          <div className="mt-2 flex items-baseline gap-1.5">
             <span className="text-xl sm:text-2xl font-black font-mono text-amber-300 tabular-nums">
-              {bootcampProgressPct}%
+              {sortedBlocks.length}
             </span>
-            <span className="text-[11px] text-slate-400 font-mono truncate">
-              ({completedBootcampSessions}/160)
+            <span className="text-[11px] text-slate-400">
+              {sortedBlocks.length === 1 ? 'block' : 'blocks'}
             </span>
           </div>
-          <div className="w-full bg-slate-800 h-1.5 rounded-full mt-2 overflow-hidden">
-            <div
-              className="bg-amber-400 h-full rounded-full transition-all duration-300"
-              style={{ width: `${bootcampProgressPct}%` }}
-            />
-          </div>
+          <p className="text-[11px] text-slate-400 mt-1">
+            {routines.length} {routines.length === 1 ? 'routine profile' : 'routine profiles'}
+          </p>
         </div>
 
         {/* Metric 4: Habit Consistency */}
         <div className="p-3.5 sm:p-4 rounded-xl bg-slate-900/80 border border-white/[0.06] flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between gap-1.5">
-            <span className="text-[11px] sm:text-xs font-medium text-slate-400 flex items-center gap-1 truncate">
+            <span className="text-[11px] sm:text-xs font-medium text-slate-400 flex items-center gap-1.5 whitespace-nowrap">
               <Flame className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-              <span className="truncate">Habit Streaks</span>
+              <span>Habit Streaks</span>
             </span>
             <button
               onClick={handleResetHabits}
@@ -382,13 +373,13 @@ export const DashboardView: React.FC = () => {
               <span>{resetFeedback === 'habits' ? 'Reset!' : 'Reset'}</span>
             </button>
           </div>
-          <div className="mt-2 flex items-baseline gap-1">
+          <div className="mt-2 flex items-baseline gap-1.5">
             <span className="text-xl sm:text-2xl font-black font-mono text-rose-400 tabular-nums">
               {bestStreakMax}
             </span>
-            <span className="text-[11px] text-slate-400 truncate">days best</span>
+            <span className="text-[11px] text-slate-400">days best</span>
           </div>
-          <p className="text-[11px] text-slate-400 mt-1 truncate">
+          <p className="text-[11px] text-slate-400 mt-1">
             {completedHabitsCount} of {habits.length} logged today
           </p>
         </div>
@@ -404,18 +395,20 @@ export const DashboardView: React.FC = () => {
               <div className="flex items-center gap-2 min-w-0">
                 <Clock className="w-4 h-4 text-indigo-400 shrink-0" />
                 <h3 className="text-sm font-bold text-slate-100 truncate">
-                  Today's Routine Timeline ({activeProfileId.toUpperCase()})
+                  Today's Routine Timeline {currentRoutine ? `(${currentRoutine.name})` : ''}
                 </h3>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <button
-                  onClick={handleResetTimeline}
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium text-slate-400 hover:text-rose-300 bg-slate-900 hover:bg-rose-950/50 border border-slate-800 hover:border-rose-500/30 transition whitespace-nowrap"
-                  title="Reset Routine Timeline"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>{resetFeedback === 'timeline' ? 'Reset!' : 'Reset'}</span>
-                </button>
+                {sortedBlocks.length > 0 && (
+                  <button
+                    onClick={handleResetTimeline}
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium text-slate-400 hover:text-rose-300 bg-slate-900 hover:bg-rose-950/50 border border-slate-800 hover:border-rose-500/30 transition whitespace-nowrap"
+                    title="Clear all blocks in this routine"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>{resetFeedback === 'timeline' ? 'Cleared!' : 'Clear'}</span>
+                  </button>
+                )}
                 <button
                   onClick={() => setActiveTab('routine')}
                   className="text-xs font-medium text-indigo-400 hover:text-indigo-300 flex items-center gap-1 whitespace-nowrap"
@@ -427,36 +420,51 @@ export const DashboardView: React.FC = () => {
             </div>
 
             <div className="mt-4 space-y-2.5">
-              {blocks.slice(0, 5).map((block) => (
-                <div
-                  key={block.id}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-slate-900/60 border border-slate-800/80 hover:border-slate-700 transition min-w-0"
-                >
-                  <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0">
-                    <span className="text-[11px] sm:text-xs font-mono font-semibold text-slate-400 bg-slate-950 px-2 py-1 rounded border border-slate-800 shrink-0 whitespace-nowrap">
-                      {block.startTime} – {block.endTime}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <span className="text-xs font-semibold text-slate-200 block break-words">
-                        {block.title}
-                      </span>
-                      <span className="text-[11px] text-slate-500 capitalize">{block.type}</span>
-                    </div>
-                  </div>
-
-                  <span
-                    className={`self-start sm:self-center shrink-0 text-[10px] uppercase font-mono px-2 py-0.5 rounded ${
-                      block.priority === 'high'
-                        ? 'bg-rose-950/60 text-rose-300 border border-rose-800/40'
-                        : block.priority === 'medium'
-                        ? 'bg-amber-950/60 text-amber-300 border border-amber-800/40'
-                        : 'bg-slate-800 text-slate-400'
-                    }`}
+              {sortedBlocks.length === 0 ? (
+                <div className="p-6 rounded-xl bg-slate-900/50 border border-dashed border-slate-800 text-center space-y-2.5">
+                  <p className="text-xs text-slate-400">
+                    No time blocks in your personal routine yet.
+                  </p>
+                  <button
+                    onClick={() => setActiveTab('routine')}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition"
                   >
-                    {block.priority}
-                  </span>
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Your First Routine Block</span>
+                  </button>
                 </div>
-              ))}
+              ) : (
+                sortedBlocks.slice(0, 5).map((block) => (
+                  <div
+                    key={block.id}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-slate-900/60 border border-slate-800/80 hover:border-slate-700 transition min-w-0"
+                  >
+                    <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0">
+                      <span className="text-[11px] sm:text-xs font-mono font-semibold text-slate-400 bg-slate-950 px-2 py-1 rounded border border-slate-800 shrink-0 whitespace-nowrap">
+                        {block.startTime} – {block.endTime}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <span className="text-xs font-semibold text-slate-200 block break-words">
+                          {block.title}
+                        </span>
+                        <span className="text-[11px] text-slate-500 capitalize">{block.type}</span>
+                      </div>
+                    </div>
+
+                    <span
+                      className={`self-start sm:self-center shrink-0 text-[10px] uppercase font-mono px-2 py-0.5 rounded ${
+                        block.priority === 'high'
+                          ? 'bg-rose-950/60 text-rose-300 border border-rose-800/40'
+                          : block.priority === 'medium'
+                          ? 'bg-amber-950/60 text-amber-300 border border-amber-800/40'
+                          : 'bg-slate-800 text-slate-400'
+                      }`}
+                    >
+                      {block.priority}
+                    </span>
+                  </div>
+                ))
+              )}
             </div>
           </div>
 
@@ -466,18 +474,20 @@ export const DashboardView: React.FC = () => {
               <div className="flex items-center gap-2 min-w-0">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                 <h3 className="text-sm font-bold text-slate-100 truncate">
-                  Top Priority Tasks & Deadlines
+                  Top Priority Tasks &amp; Deadlines
                 </h3>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <button
-                  onClick={handleResetTasks}
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium text-slate-400 hover:text-rose-300 bg-slate-900 hover:bg-rose-950/50 border border-slate-800 hover:border-rose-500/30 transition whitespace-nowrap"
-                  title="Reset Priority Tasks"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>{resetFeedback === 'tasks' ? 'Reset!' : 'Reset'}</span>
-                </button>
+                {tasks.length > 0 && (
+                  <button
+                    onClick={handleResetTasks}
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium text-slate-400 hover:text-rose-300 bg-slate-900 hover:bg-rose-950/50 border border-slate-800 hover:border-rose-500/30 transition whitespace-nowrap"
+                    title="Reset Priority Tasks"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>{resetFeedback === 'tasks' ? 'Reset!' : 'Reset'}</span>
+                  </button>
+                )}
                 <button
                   onClick={() => setActiveTab('tasks')}
                   className="text-xs font-medium text-indigo-400 hover:text-indigo-300 flex items-center gap-1 whitespace-nowrap"
@@ -489,57 +499,72 @@ export const DashboardView: React.FC = () => {
             </div>
 
             <div className="mt-4 space-y-2.5">
-              {pendingTasks.slice(0, 4).map((task) => {
-                const risk = evaluateDeadlineRisk(task);
-                return (
-                  <div
-                    key={task.id}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl bg-slate-900/60 border border-slate-800/80 hover:border-indigo-500/30 transition group min-w-0"
+              {pendingTasks.length === 0 ? (
+                <div className="p-6 rounded-xl bg-slate-900/50 border border-dashed border-slate-800 text-center space-y-2.5">
+                  <p className="text-xs text-slate-400">
+                    No pending tasks yet. Add what you want to focus on today.
+                  </p>
+                  <button
+                    onClick={() => setIsQuickAddOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition"
                   >
-                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                      <button
-                        onClick={() => toggleTask(task.id, task.status)}
-                        className="mt-0.5 text-slate-500 hover:text-emerald-400 transition shrink-0"
-                      >
-                        {task.status === 'done' ? (
-                          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                        ) : (
-                          <Circle className="w-4 h-4" />
-                        )}
-                      </button>
-                      <div className="min-w-0 flex-1">
-                        <span className="text-xs font-semibold text-slate-200 block break-words group-hover:text-indigo-300 transition">
-                          {task.title}
-                        </span>
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-[11px] text-slate-400">
-                          <span>{task.category}</span>
-                          <span>·</span>
-                          <span className="font-mono">{task.estimatedMinutes}m estimate</span>
-                          {risk.isRisky && (
-                            <>
-                              <span>·</span>
-                              <span className="flex items-center gap-1 text-rose-400 font-semibold font-mono">
-                                <AlertTriangle className="w-3 h-3" />
-                                {risk.riskLevel === 'critical' ? 'Urgent Deadline' : 'Tight Buffer'}
-                              </span>
-                            </>
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Task</span>
+                  </button>
+                </div>
+              ) : (
+                pendingTasks.slice(0, 4).map((task) => {
+                  const risk = evaluateDeadlineRisk(task);
+                  return (
+                    <div
+                      key={task.id}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl bg-slate-900/60 border border-slate-800/80 hover:border-indigo-500/30 transition group min-w-0"
+                    >
+                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                        <button
+                          onClick={() => toggleTask(task.id, task.status)}
+                          className="mt-0.5 text-slate-500 hover:text-emerald-400 transition shrink-0"
+                        >
+                          {task.status === 'done' ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                          ) : (
+                            <Circle className="w-4 h-4" />
                           )}
+                        </button>
+                        <div className="min-w-0 flex-1">
+                          <span className="text-xs font-semibold text-slate-200 block break-words group-hover:text-indigo-300 transition">
+                            {task.title}
+                          </span>
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-[11px] text-slate-400">
+                            <span>{task.category}</span>
+                            <span>·</span>
+                            <span className="font-mono">{task.estimatedMinutes}m estimate</span>
+                            {risk.isRisky && (
+                              <>
+                                <span>·</span>
+                                <span className="flex items-center gap-1 text-rose-400 font-semibold font-mono">
+                                  <AlertTriangle className="w-3 h-3" />
+                                  {risk.riskLevel === 'critical' ? 'Urgent Deadline' : 'Tight Buffer'}
+                                </span>
+                              </>
+                            )}
+                          </div>
                         </div>
                       </div>
-                    </div>
 
-                    <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                      <button
-                        onClick={() => startTaskFocus(task.id)}
-                        className="flex items-center gap-1 px-3 py-1.5 text-[11px] font-semibold text-indigo-300 bg-indigo-950/70 hover:bg-indigo-900 border border-indigo-500/30 rounded-lg transition whitespace-nowrap"
-                      >
-                        <Play className="w-3 h-3 fill-current" />
-                        <span>Focus</span>
-                      </button>
+                      <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                        <button
+                          onClick={() => startTaskFocus(task.id)}
+                          className="flex items-center gap-1 px-3 py-1.5 text-[11px] font-semibold text-indigo-300 bg-indigo-950/70 hover:bg-indigo-900 border border-indigo-500/30 rounded-lg transition whitespace-nowrap"
+                        >
+                          <Play className="w-3 h-3 fill-current" />
+                          <span>Focus</span>
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
           </div>
         </div>
@@ -551,7 +576,7 @@ export const DashboardView: React.FC = () => {
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center gap-2">
                 <Zap className="w-4 h-4 text-amber-400" />
-                <h3 className="text-sm font-bold text-slate-100">Energy & Mood Check-In</h3>
+                <h3 className="text-sm font-bold text-slate-100">Energy &amp; Mood Check-In</h3>
               </div>
               <div className="flex items-center gap-2">
                 <button
@@ -621,58 +646,73 @@ export const DashboardView: React.FC = () => {
                 <h3 className="text-sm font-bold text-slate-100">Daily Habit Checklist</h3>
               </div>
               <div className="flex items-center gap-2">
-                <button
-                  onClick={handleResetHabits}
-                  className="flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium text-slate-400 hover:text-rose-300 bg-slate-900 hover:bg-rose-950/50 border border-slate-800 hover:border-rose-500/30 transition"
-                  title="Reset Habit Checklist"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>{resetFeedback === 'habits' ? 'Reset!' : 'Reset'}</span>
-                </button>
+                {habits.length > 0 && (
+                  <button
+                    onClick={handleResetHabits}
+                    className="flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium text-slate-400 hover:text-rose-300 bg-slate-900 hover:bg-rose-950/50 border border-slate-800 hover:border-rose-500/30 transition"
+                    title="Reset Habit Checklist"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>{resetFeedback === 'habits' ? 'Reset!' : 'Reset'}</span>
+                  </button>
+                )}
                 <button
                   onClick={() => setActiveTab('habits')}
                   className="text-xs text-indigo-400 hover:text-indigo-300"
                 >
-                  Heatmap
+                  Manage
                 </button>
               </div>
             </div>
 
             <div className="mt-4 space-y-2">
-              {habits.map((habit) => {
-                const log = todayHabitLogs.find((l) => l.habitId === habit.id);
-                const isDone = !!log?.completed;
-                return (
-                  <div
-                    key={habit.id}
-                    onClick={() => toggleHabit(habit.id)}
-                    className="flex items-center justify-between p-2.5 rounded-xl bg-slate-900/60 border border-slate-800/80 hover:border-slate-700 cursor-pointer transition select-none"
+              {habits.length === 0 ? (
+                <div className="p-5 rounded-xl bg-slate-900/50 border border-dashed border-slate-800 text-center space-y-2">
+                  <p className="text-xs text-slate-400">No habits created yet.</p>
+                  <button
+                    onClick={() => setActiveTab('habits')}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-600/80 hover:bg-rose-500 text-white text-xs font-semibold transition"
                   >
-                    <div className="flex items-center gap-2.5">
-                      <button className="text-slate-500 hover:text-emerald-400">
-                        {isDone ? (
-                          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                        ) : (
-                          <Circle className="w-4 h-4" />
-                        )}
-                      </button>
-                      <div>
-                        <span
-                          className={`text-xs font-medium ${
-                            isDone ? 'line-through text-slate-500' : 'text-slate-200'
-                          }`}
-                        >
-                          {habit.name}
-                        </span>
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Habit</span>
+                  </button>
+                </div>
+              ) : (
+                habits.map((habit) => {
+                  const log = todayHabitLogs.find((l) => l.habitId === habit.id);
+                  const isDone = !!log?.completed;
+                  return (
+                    <div
+                      key={habit.id}
+                      onClick={() => toggleHabit(habit.id)}
+                      className="flex items-center justify-between p-2.5 rounded-xl bg-slate-900/60 border border-slate-800/80 hover:border-slate-700 cursor-pointer transition select-none"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <button className="text-slate-500 hover:text-emerald-400">
+                          {isDone ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                          ) : (
+                            <Circle className="w-4 h-4" />
+                          )}
+                        </button>
+                        <div>
+                          <span
+                            className={`text-xs font-medium ${
+                              isDone ? 'line-through text-slate-500' : 'text-slate-200'
+                            }`}
+                          >
+                            {habit.name}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 text-[11px] font-mono text-rose-400">
+                        <Flame className="w-3 h-3 fill-current" />
+                        <span>{habit.streak}d</span>
                       </div>
                     </div>
-                    <div className="flex items-center gap-1 text-[11px] font-mono text-rose-400">
-                      <Flame className="w-3 h-3 fill-current" />
-                      <span>{habit.streak}d</span>
-                    </div>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
           </div>
         </div>

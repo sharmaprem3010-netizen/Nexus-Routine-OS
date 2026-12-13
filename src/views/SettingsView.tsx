@@ -5,15 +5,9 @@ import {
   db,
   exportDatabaseToJSON,
   importDatabaseFromJSON,
-  resetDatabaseToDefault,
-  resetHealthScoreSection,
-  resetTasksSection,
-  resetBootcampSection,
-  resetHabitsSection,
-  resetMoodsSection,
 } from '../db';
 import { useAppStore, ThemeMode, AccentPreset } from '../store/useAppStore';
-import { SEED_PROFILES } from '../db/seedBootcamp';
+import { formatAuthError } from '../firebase';
 import {
   initAuth,
   googleSignIn,
@@ -34,8 +28,6 @@ import {
 import {
   Settings as SettingsIcon,
   Download,
-  Upload,
-  Lock,
   RotateCcw,
   Clock,
   Layers,
@@ -43,8 +35,6 @@ import {
   Plus,
   Trash2,
   Edit3,
-  Eye,
-  EyeOff,
   Palette,
   Cloud,
   RefreshCw,
@@ -54,7 +44,6 @@ import {
   Moon,
   Monitor,
   Bell,
-  Smartphone,
 } from 'lucide-react';
 
 const THEME_MODES: { id: ThemeMode; label: string; subtitle: string; icon: React.FC<{ className?: string }> }[] = [
@@ -91,7 +80,6 @@ export const SettingsView: React.FC = () => {
     activeProfileId,
     setActiveProfileId,
     setActiveTab,
-    setIsPasscodeLocked,
     isFocusRunning,
     setFocusSecondsLeft,
     pomodoroWorkMinutes,
@@ -111,7 +99,6 @@ export const SettingsView: React.FC = () => {
     blockReminderMinutesBefore,
     setBlockReminderMinutesBefore,
     soundAlertsEnabled,
-    setSoundAlertsEnabled,
   } = useAppStore();
 
   const [browserPerm, setBrowserPerm] = useState<NotificationPermission | 'unsupported'>(() =>
@@ -119,15 +106,7 @@ export const SettingsView: React.FC = () => {
   );
 
   const routines = useLiveQuery(() => db.routines.toArray(), []);
-  const profileList = routines && routines.length > 0 ? routines : SEED_PROFILES;
-
-  const [passcodeEnabled, setPasscodeEnabled] = useState(
-    () => localStorage.getItem('routineos_passcode_enabled') === 'true'
-  );
-  const [pinCode, setPinCode] = useState(
-    () => localStorage.getItem('routineos_passcode') || '1234'
-  );
-  const [showPin, setShowPin] = useState(false);
+  const profileList = routines || [];
 
   // Create / Edit Routine state inside Settings
   const [newRoutineName, setNewRoutineName] = useState('');
@@ -140,7 +119,6 @@ export const SettingsView: React.FC = () => {
   const [wakeTarget, setWakeTarget] = useState('06:30');
   const [sleepTarget, setSleepTarget] = useState('23:00');
   const [statusMessage, setStatusMessage] = useState('');
-  const [isResetting, setIsResetting] = useState(false);
 
   // Google Drive Cloud Sync state
   const [googleUser, setGoogleUser] = useState<User | null>(null);
@@ -215,8 +193,9 @@ export const SettingsView: React.FC = () => {
         setDriveBackups(files);
         showToast(`Connected Google Drive (${res.user.email || res.user.displayName})`);
       }
-    } catch (err: any) {
-      setDriveError(err.message || 'Google Sign-In was cancelled or failed.');
+    } catch (err: unknown) {
+      const formatted = formatAuthError(err);
+      setDriveError(`${formatted.title}: ${formatted.message}`);
     } finally {
       setIsSigningIn(false);
     }
@@ -284,48 +263,14 @@ export const SettingsView: React.FC = () => {
     }
   };
 
-  // Auto-save Passcode settings immediately when toggled or edited
-  const handleTogglePasscode = (enabled: boolean) => {
-    setPasscodeEnabled(enabled);
-    localStorage.setItem('routineos_passcode_enabled', enabled ? 'true' : 'false');
-    if (!localStorage.getItem('routineos_passcode')) {
-      localStorage.setItem('routineos_passcode', pinCode || '1234');
-    }
-    showToast(
-      enabled
-        ? `Passcode lock enabled (PIN: ${pinCode || '1234'})`
-        : 'Passcode auto-lock disabled'
-    );
-  };
-
-  const handlePinChange = (val: string) => {
-    const cleaned = val.replace(/\D/g, '').slice(0, 4);
-    setPinCode(cleaned);
-    if (cleaned.length === 4) {
-      localStorage.setItem('routineos_passcode', cleaned);
-      showToast(`4-Digit PIN saved (${cleaned})`);
-    }
-  };
-
-  const handleLockNow = () => {
-    const validPin = pinCode.length === 4 ? pinCode : '1234';
-    localStorage.setItem('routineos_passcode', validPin);
-    setPinCode(validPin);
-    setIsPasscodeLocked(true);
-  };
-
   const handleSavePreferences = async () => {
-    const validPin = pinCode.length === 4 ? pinCode : '1234';
-    localStorage.setItem('routineos_passcode_enabled', passcodeEnabled ? 'true' : 'false');
-    localStorage.setItem('routineos_passcode', validPin);
     setPomodoroWorkMinutes(pomodoroWork);
     setPomodoroBreakMinutes(pomodoroBreak);
     await db.settings.put({
       id: 'user-settings',
       theme: themeMode === 'light' ? 'light' : 'dark',
       aiProvider: 'gemini',
-      passcodeEnabled,
-      passcodeHash: validPin,
+      passcodeEnabled: false,
       pomodoroWorkMinutes: pomodoroWork,
       pomodoroBreakMinutes: pomodoroBreak,
       wakeTime: wakeTarget,
@@ -336,60 +281,6 @@ export const SettingsView: React.FC = () => {
       setFocusSecondsLeft(pomodoroWork * 60);
     }
     showToast(`Preferences saved! Focus timer set to ${pomodoroWork}m / ${pomodoroBreak}m.`);
-  };
-
-  const handleExportData = async () => {
-    const jsonString = await exportDatabaseToJSON();
-    const blob = new Blob([jsonString], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `personal-routine-os-backup-${new Date().toISOString().split('T')[0]}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    showToast('Database exported to JSON file!');
-  };
-
-  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const text = await file.text();
-    const ok = await importDatabaseFromJSON(text);
-    if (ok) {
-      showToast('Database imported and restored successfully!');
-    } else {
-      showToast('Failed to import database. Please check the JSON format.');
-    }
-  };
-
-  const handleResetToDefaultSeed = async () => {
-    setIsResetting(true);
-    try {
-      await resetDatabaseToDefault();
-      window.dispatchEvent(new Event('routineos-health-reset'));
-      showToast('All routine, task, habit, and bootcamp data restored to default state!');
-    } finally {
-      setIsResetting(false);
-    }
-  };
-
-  const handleResetAllToZero = async () => {
-    setIsResetting(true);
-    try {
-      localStorage.setItem('routineos_health_reset', 'true');
-      await Promise.all([
-        resetHealthScoreSection(),
-        resetTasksSection(),
-        resetBootcampSection(),
-        resetHabitsSection(),
-        resetMoodsSection(),
-      ]);
-      window.dispatchEvent(new Event('routineos-health-reset'));
-      showToast('All progress metrics reset to 0!');
-    } finally {
-      setIsResetting(false);
-    }
   };
 
   const handleCreateOrUpdateRoutine = async (e: React.FormEvent) => {
@@ -459,21 +350,13 @@ export const SettingsView: React.FC = () => {
           </div>
           <div>
             <h1 className="text-lg font-bold text-slate-100">
-              Settings, Cloud Sync & Appearance
+              Settings, Cloud Sync &amp; Appearance
             </h1>
             <p className="text-xs text-slate-400">
-              Theme & Accent Picker · Google Drive Cloud Sync · Personal Routines · Passcode Lock
+              Theme &amp; Accent Picker · Google Drive Cloud Sync · Personal Routines · Reminders
             </p>
           </div>
         </div>
-
-        <button
-          onClick={handleResetToDefaultSeed}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-rose-300 bg-rose-950/50 border border-rose-500/30 hover:bg-rose-900/60 transition self-start sm:self-center"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-          <span>Reset All</span>
-        </button>
       </div>
 
       {statusMessage && (
@@ -603,7 +486,7 @@ export const SettingsView: React.FC = () => {
         </div>
 
         <p className="text-xs text-slate-400 leading-relaxed">
-          Sync your complete Personal Routine OS database (routines, tasks, habits, 40-day AI bootcamp progress, study logs, and notes) to your personal <strong>Google Drive</strong> so you can restore it across your phone, tablet, or laptop with 1 click.
+          Sync your complete Personal Routine OS database (routines, tasks, habits, study topics, and notes) to your personal <strong>Google Drive</strong> so you can restore it across your phone, tablet, or laptop with 1 click.
         </p>
 
         {driveError && (
@@ -788,7 +671,7 @@ export const SettingsView: React.FC = () => {
               </h4>
             </div>
             <p className="text-xs text-slate-300 leading-relaxed">
-              This will replace your current local routine, tasks, habits, and bootcamp state with the snapshot{' '}
+              This will replace your current routine, tasks, habits, and notes with the snapshot{' '}
               <span className="font-mono font-semibold text-slate-100">
                 "{confirmRestoreModal.name}"
               </span>{' '}
@@ -975,145 +858,7 @@ export const SettingsView: React.FC = () => {
         </form>
       </div>
 
-      {/* 4. Data Backup & Local-First Management */}
-      <div className="p-6 rounded-2xl bg-[#0f172a] border border-white/[0.07] space-y-4">
-        <h3 className="text-sm font-bold text-slate-100 pb-2 border-b border-slate-800 flex items-center gap-2">
-          <Download className="w-4 h-4 text-emerald-400" />
-          <span>Local Data Ownership (Export, Import & Reset)</span>
-        </h3>
-        <p className="text-xs text-slate-400 leading-relaxed">
-          You fully own and control your data. Everything is stored directly in your browser's IndexedDB. Export a complete snapshot at any time, import a backup, or reset your data below.
-        </p>
-
-        <div className="flex flex-wrap items-center gap-3 pt-2">
-          <button
-            onClick={handleExportData}
-            className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg shadow-sm transition"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Export Database (JSON)</span>
-          </button>
-
-          <label className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition cursor-pointer">
-            <Upload className="w-3.5 h-3.5 text-slate-400" />
-            <span>Import Database (JSON)</span>
-            <input
-              type="file"
-              accept=".json"
-              onChange={handleImportFile}
-              className="hidden"
-            />
-          </label>
-
-          <button
-            onClick={handleResetToDefaultSeed}
-            disabled={isResetting}
-            className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-rose-200 bg-rose-950/80 hover:bg-rose-900 border border-rose-500/40 rounded-lg transition active:scale-95"
-          >
-            <RotateCcw className={`w-3.5 h-3.5 ${isResetting ? 'animate-spin' : ''}`} />
-            <span>{isResetting ? 'Resetting...' : 'Reset to Default State'}</span>
-          </button>
-
-          <button
-            onClick={handleResetAllToZero}
-            disabled={isResetting}
-            className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-amber-200 bg-amber-950/70 hover:bg-amber-900/80 border border-amber-500/40 rounded-lg transition active:scale-95"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Reset All Progress to 0</span>
-          </button>
-        </div>
-      </div>
-
-      {/* 5. Passcode Privacy Lock (Always Visible Controls & Instructions) */}
-      <div className="p-6 rounded-2xl bg-[#0f172a] border border-white/[0.07] space-y-4">
-        <div className="flex items-center justify-between pb-2 border-b border-slate-800">
-          <h3 className="text-sm font-bold text-slate-100 flex items-center gap-2">
-            <Lock className="w-4 h-4 text-amber-400" />
-            <span>Passcode Privacy Lock</span>
-          </h3>
-          <span className="text-[11px] font-mono text-emerald-400">
-            Current PIN: {showPin ? pinCode || '1234' : '••••'}
-          </span>
-        </div>
-
-        {/* How to use guide */}
-        <div className="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 text-xs text-slate-300 space-y-1">
-          <p className="font-semibold text-slate-100">How to use Passcode Lock:</p>
-          <p className="text-slate-400">
-            1. Set your 4-digit PIN below (default is <code className="text-emerald-400 font-mono">1234</code>).
-            2. Click <strong>Lock Screen Now</strong> (or the <Lock className="w-3 h-3 inline" /> icon in the top bar) whenever you step away.
-            3. Turn on <strong>Require Passcode on Startup</strong> to automatically lock Routine OS when the page opens.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center pt-1">
-          {/* PIN Input */}
-          <div>
-            <label className="text-xs font-medium text-slate-300 block mb-1.5">
-              Set 4-Digit PIN (Auto-saves)
-            </label>
-            <div className="flex items-center gap-2">
-              <input
-                type={showPin ? 'text' : 'password'}
-                maxLength={4}
-                value={pinCode}
-                onChange={(e) => handlePinChange(e.target.value)}
-                placeholder="1234"
-                className="w-28 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-center font-mono font-bold text-sm tracking-widest text-slate-100 focus:outline-none focus:border-indigo-500"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPin(!showPin)}
-                className="p-2 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200"
-                title={showPin ? 'Hide PIN' : 'Show PIN'}
-              >
-                {showPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-          </div>
-
-          {/* Startup Auto-Lock Toggle */}
-          <div>
-            <label className="text-xs font-medium text-slate-300 block mb-1.5">
-              Lock on App Startup
-            </label>
-            <button
-              type="button"
-              onClick={() => handleTogglePasscode(!passcodeEnabled)}
-              className={`px-3.5 py-2 rounded-lg text-xs font-semibold border transition flex items-center gap-2 ${
-                passcodeEnabled
-                  ? 'bg-emerald-950/70 border-emerald-500/40 text-emerald-300'
-                  : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  passcodeEnabled ? 'bg-emerald-400' : 'bg-slate-500'
-                }`}
-              />
-              <span>{passcodeEnabled ? 'Enabled on Startup' : 'Disabled on Startup'}</span>
-            </button>
-          </div>
-
-          {/* Instant Lock Button */}
-          <div>
-            <label className="text-xs font-medium text-slate-300 block mb-1.5">
-              Instant Privacy Lock
-            </label>
-            <button
-              type="button"
-              onClick={handleLockNow}
-              className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold text-amber-200 bg-amber-950/70 hover:bg-amber-900 border border-amber-500/40 rounded-lg transition active:scale-95"
-            >
-              <Lock className="w-3.5 h-3.5" />
-              <span>Lock Screen Now</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* 6. Pomodoro & Routine Targets */}
+      {/* 4. Pomodoro & Routine Targets */}
       <div className="p-6 rounded-2xl bg-[#0f172a] border border-white/[0.07] space-y-4">
         <div className="flex items-center justify-between pb-2 border-b border-slate-800">
           <h3 className="text-sm font-bold text-slate-100 flex items-center gap-2">

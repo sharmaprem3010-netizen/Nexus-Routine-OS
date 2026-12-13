@@ -1,12 +1,10 @@
-import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
-  getAuth,
   signInWithPopup,
   GoogleAuthProvider,
   onAuthStateChanged,
   User,
 } from 'firebase/auth';
-import firebaseConfig from '../../firebase-applet-config.json';
+import { auth } from '../firebase';
 import { CalendarEvent } from '../types';
 
 export const SCOPES = [
@@ -14,13 +12,13 @@ export const SCOPES = [
   'https://www.googleapis.com/auth/drive.file',
 ];
 
-const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
-export const auth = getAuth(app);
+export { auth };
 
-const provider = new GoogleAuthProvider();
-SCOPES.forEach((scope) => provider.addScope(scope));
+const workspaceProvider = new GoogleAuthProvider();
+SCOPES.forEach((scope) => workspaceProvider.addScope(scope));
+workspaceProvider.setCustomParameters({ prompt: 'select_account' });
 
-// In-memory access token cache (never stored in localStorage/sessionStorage)
+// In-memory access token cache for optional Google Calendar / Drive sync
 let isSigningIn = false;
 let cachedAccessToken: string | null = null;
 const authListeners = new Set<(user: User | null, token: string | null) => void>();
@@ -47,7 +45,6 @@ export const initAuth = (
       if (cachedAccessToken) {
         onAuthSuccess?.(user, cachedAccessToken);
       } else if (!isSigningIn) {
-        cachedAccessToken = null;
         onAuthFailure?.();
       }
     } else {
@@ -65,16 +62,16 @@ export const initAuth = (
 export const googleSignIn = async (): Promise<{ user: User; accessToken: string } | null> => {
   try {
     isSigningIn = true;
-    const result = await signInWithPopup(auth, provider);
+    const result = await signInWithPopup(auth, workspaceProvider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (!credential?.accessToken) {
-      throw new Error('Failed to obtain Google OAuth access token.');
+      throw new Error('Failed to obtain Google Workspace access token.');
     }
     cachedAccessToken = credential.accessToken;
     notifyListeners(result.user, cachedAccessToken);
     return { user: result.user, accessToken: cachedAccessToken };
   } catch (error) {
-    console.error('Google Sign-In error:', error);
+    console.error('Google Workspace Sign-In error:', error);
     throw error;
   } finally {
     isSigningIn = false;
@@ -90,7 +87,6 @@ export const getCurrentUser = (): User | null => {
 };
 
 export const logout = async () => {
-  await auth.signOut();
   cachedAccessToken = null;
   notifyListeners(null, null);
 };

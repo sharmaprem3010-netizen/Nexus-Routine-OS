@@ -65,7 +65,7 @@ const DEFAULT_MANIFEST: PWAManifestData = {
   ],
 };
 
-// Module-level listener so even if multiple components use the hook, they share state
+// Module-level store so all components stay synchronized with beforeinstallprompt
 let globalDeferredPrompt: BeforeInstallPromptEvent | null =
   typeof window !== 'undefined' && window.__deferredPWAInstallPrompt
     ? window.__deferredPWAInstallPrompt
@@ -73,76 +73,175 @@ let globalDeferredPrompt: BeforeInstallPromptEvent | null =
 
 const listeners = new Set<(prompt: BeforeInstallPromptEvent | null) => void>();
 
+function notifyListeners(prompt: BeforeInstallPromptEvent | null) {
+  globalDeferredPrompt = prompt;
+  if (typeof window !== 'undefined') {
+    window.__deferredPWAInstallPrompt = prompt;
+  }
+  listeners.forEach((fn) => fn(prompt));
+}
+
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeinstallprompt', (e: Event) => {
     e.preventDefault();
-    globalDeferredPrompt = e as BeforeInstallPromptEvent;
-    window.__deferredPWAInstallPrompt = globalDeferredPrompt;
-    listeners.forEach((fn) => fn(globalDeferredPrompt));
+    notifyListeners(e as BeforeInstallPromptEvent);
+  });
+
+  window.addEventListener('routineos-pwa-prompt-ready', () => {
+    if (window.__deferredPWAInstallPrompt) {
+      notifyListeners(window.__deferredPWAInstallPrompt);
+    }
   });
 
   window.addEventListener('appinstalled', () => {
-    globalDeferredPrompt = null;
-    window.__deferredPWAInstallPrompt = null;
-    listeners.forEach((fn) => fn(null));
+    notifyListeners(null);
+  });
+
+  window.addEventListener('routineos-pwa-installed', () => {
+    notifyListeners(null);
   });
 }
 
+function detectEnvironment() {
+  if (typeof window === 'undefined') {
+    return {
+      isIOS: false,
+      isAndroid: false,
+      isMobile: false,
+      isInAppBrowser: false,
+      isSafariOnIOS: false,
+      isMacSafari: false,
+      isInIframe: false,
+      isDevPreviewHost: false,
+      isInstallQueryParam: false,
+      installUrl: '/?install=1',
+      androidChromeIntentUrl: '',
+    };
+  }
+
+  const ua = window.navigator.userAgent || '';
+  const uaLower = ua.toLowerCase();
+  const platform = (window.navigator.platform || '').toLowerCase();
+
+  const isIPadDesktopUA =
+    platform === 'macintel' && (window.navigator.maxTouchPoints || 0) > 1;
+  const isIOS = /iphone|ipad|ipod/.test(uaLower) || isIPadDesktopUA;
+  const isAndroid = /android/.test(uaLower);
+  const isMobile =
+    isIOS ||
+    isAndroid ||
+    /webos|blackberry|iemobile|opera mini|mobile/.test(uaLower);
+
+  // Embedded QR scanners, social apps, and WebViews cannot trigger native PWA install
+  const isInAppBrowser =
+    /; wv\)/i.test(ua) ||
+    /\b(FBAN|FBAV|Instagram|Line\/|MicroMessenger|GSA\/|Snapchat|Twitter|LinkedInApp|TikTok|BytedanceWebview)\b/i.test(
+      ua
+    );
+
+  const isSafariOnIOS =
+    isIOS &&
+    /safari/i.test(ua) &&
+    !/crios|fxios|edgios|opios/i.test(ua) &&
+    !isInAppBrowser;
+
+  const isMacSafari =
+    !isIOS &&
+    /macintosh/i.test(ua) &&
+    /safari/i.test(ua) &&
+    !/chrome|chromium|edg|opr|brave/i.test(ua);
+
+  let isInIframe = false;
+  try {
+    isInIframe = window.self !== window.top;
+  } catch {
+    isInIframe = true;
+  }
+
+  const isDevPreviewHost = window.location.hostname.startsWith('ais-dev-');
+  const params = new URLSearchParams(window.location.search);
+  const isInstallQueryParam = params.get('install') === '1';
+
+  const origin = window.location.origin;
+  const installUrl = `${origin}/?install=1`;
+  const scheme = window.location.protocol.replace(':', '') || 'https';
+  const androidChromeIntentUrl = `intent://${window.location.host}/?install=1#Intent;scheme=${scheme};package=com.android.chrome;end`;
+
+  return {
+    isIOS,
+    isAndroid,
+    isMobile,
+    isInAppBrowser,
+    isSafariOnIOS,
+    isMacSafari,
+    isInIframe,
+    isDevPreviewHost,
+    isInstallQueryParam,
+    installUrl,
+    androidChromeIntentUrl,
+  };
+}
+
 export function usePWAInstall() {
-  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(
-    () => globalDeferredPrompt || (typeof window !== 'undefined' ? window.__deferredPWAInstallPrompt || null : null)
-  );
+  const [deferredPrompt, setDeferredPrompt] =
+    useState<BeforeInstallPromptEvent | null>(
+      () =>
+        globalDeferredPrompt ||
+        (typeof window !== 'undefined'
+          ? window.__deferredPWAInstallPrompt || null
+          : null)
+    );
   const [isInstalled, setIsInstalled] = useState(false);
-  const [isIOS, setIsIOS] = useState(false);
-  const [isMobile, setIsMobile] = useState(false);
-  const [isInIframe, setIsInIframe] = useState(false);
   const [swReady, setSwReady] = useState(false);
+  const [checkingPrompt, setCheckingPrompt] = useState(true);
   const [manifest, setManifest] = useState<PWAManifestData>(DEFAULT_MANIFEST);
+  const [env] = useState(() => detectEnvironment());
 
   useEffect(() => {
-    // Sync with module-level captured prompt if it arrived early
-    if (window.__deferredPWAInstallPrompt && !globalDeferredPrompt) {
+    // Sync immediately if the early index.html listener already captured the prompt
+    if (window.__deferredPWAInstallPrompt) {
       globalDeferredPrompt = window.__deferredPWAInstallPrompt;
-      setDeferredPrompt(globalDeferredPrompt);
+      setDeferredPrompt(window.__deferredPWAInstallPrompt);
+      setCheckingPrompt(false);
     }
 
     const subscriber = (prompt: BeforeInstallPromptEvent | null) => {
       setDeferredPrompt(prompt);
+      if (prompt) {
+        setCheckingPrompt(false);
+      }
     };
     listeners.add(subscriber);
 
-    // Detect standalone mode (already installed on mobile or desktop)
-    const mediaQuery = window.matchMedia('(display-mode: standalone)');
+    // Give Chrome/Edge up to 2.5s after SW activation to emit beforeinstallprompt
+    const promptTimer = window.setTimeout(() => {
+      setCheckingPrompt(false);
+    }, 2500);
+
+    // Detect standalone mode (already installed on mobile, tablet, or laptop)
+    const standaloneQuery = window.matchMedia('(display-mode: standalone)');
     const wcoQuery = window.matchMedia('(display-mode: window-controls-overlay)');
     const checkStandalone = () => {
       const standalone =
-        mediaQuery.matches ||
+        standaloneQuery.matches ||
         wcoQuery.matches ||
-        (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+        (window.navigator as unknown as { standalone?: boolean }).standalone ===
+          true;
       setIsInstalled(standalone);
+      if (standalone) {
+        setCheckingPrompt(false);
+      }
     };
     checkStandalone();
-    mediaQuery.addEventListener?.('change', checkStandalone);
+    standaloneQuery.addEventListener?.('change', checkStandalone);
     wcoQuery.addEventListener?.('change', checkStandalone);
 
-    // Detect iframe environment
-    try {
-      setIsInIframe(window.self !== window.top);
-    } catch {
-      setIsInIframe(true);
-    }
-
-    // Detect iOS and general mobile devices
-    const userAgent = window.navigator.userAgent.toLowerCase();
-    const ios = /iphone|ipad|ipod/.test(userAgent);
-    const mobile = ios || /android|webos|blackberry|iemobile|opera mini|mobile/.test(userAgent);
-    setIsIOS(ios);
-    setIsMobile(mobile);
-
-    // Dynamically load Web App Manifest from <link rel="manifest"> or fallback URLs
+    // Load Web App Manifest dynamically so UI always reflects active manifest metadata
     const loadManifest = async () => {
       try {
-        const manifestLink = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+        const manifestLink = document.querySelector<HTMLLinkElement>(
+          'link[rel="manifest"]'
+        );
         const manifestUrl = manifestLink?.href || '/manifest.webmanifest';
         const res = await fetch(manifestUrl);
         if (res.ok) {
@@ -151,13 +250,16 @@ export function usePWAInstall() {
             setManifest({
               ...DEFAULT_MANIFEST,
               ...data,
-              icons: Array.isArray(data.icons) && data.icons.length > 0 ? data.icons : DEFAULT_MANIFEST.icons,
+              icons:
+                Array.isArray(data.icons) && data.icons.length > 0
+                  ? data.icons
+                  : DEFAULT_MANIFEST.icons,
             });
             return;
           }
         }
       } catch {
-        // Try fallback /manifest.json
+        // Fallback to /manifest.json
       }
 
       try {
@@ -168,7 +270,10 @@ export function usePWAInstall() {
             setManifest({
               ...DEFAULT_MANIFEST,
               ...data,
-              icons: Array.isArray(data.icons) && data.icons.length > 0 ? data.icons : DEFAULT_MANIFEST.icons,
+              icons:
+                Array.isArray(data.icons) && data.icons.length > 0
+                  ? data.icons
+                  : DEFAULT_MANIFEST.icons,
             });
           }
         }
@@ -178,7 +283,7 @@ export function usePWAInstall() {
     };
     loadManifest();
 
-    // Track Service Worker readiness (registered via vite-plugin-pwa in main.tsx)
+    // Track Service Worker readiness
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker
         .getRegistrations()
@@ -194,37 +299,38 @@ export function usePWAInstall() {
         .catch(() => {});
     }
 
-    const handleAppInstalled = () => {
+    const handleInstalled = () => {
       setIsInstalled(true);
-      globalDeferredPrompt = null;
-      window.__deferredPWAInstallPrompt = null;
-      setDeferredPrompt(null);
-      listeners.forEach((fn) => fn(null));
+      setCheckingPrompt(false);
+      notifyListeners(null);
     };
 
-    window.addEventListener('appinstalled', handleAppInstalled);
+    window.addEventListener('appinstalled', handleInstalled);
+    window.addEventListener('routineos-pwa-installed', handleInstalled);
 
     return () => {
+      window.clearTimeout(promptTimer);
       listeners.delete(subscriber);
-      mediaQuery.removeEventListener?.('change', checkStandalone);
+      standaloneQuery.removeEventListener?.('change', checkStandalone);
       wcoQuery.removeEventListener?.('change', checkStandalone);
-      window.removeEventListener('appinstalled', handleAppInstalled);
+      window.removeEventListener('appinstalled', handleInstalled);
+      window.removeEventListener('routineos-pwa-installed', handleInstalled);
     };
   }, []);
 
-  const install = useCallback(async (): Promise<'accepted' | 'dismissed' | 'unavailable'> => {
-    const promptEvent = deferredPrompt || globalDeferredPrompt || window.__deferredPWAInstallPrompt;
+  const install = useCallback(async (): Promise<
+    'accepted' | 'dismissed' | 'unavailable'
+  > => {
+    const promptEvent =
+      deferredPrompt || globalDeferredPrompt || window.__deferredPWAInstallPrompt;
     if (!promptEvent) {
       return 'unavailable';
     }
     try {
       await promptEvent.prompt();
       const { outcome } = await promptEvent.userChoice;
-      // Browser consumes the BeforeInstallPromptEvent once prompt() is called
-      globalDeferredPrompt = null;
-      window.__deferredPWAInstallPrompt = null;
-      setDeferredPrompt(null);
-      listeners.forEach((fn) => fn(null));
+      // Browser consumes BeforeInstallPromptEvent once prompt() is called
+      notifyListeners(null);
 
       if (outcome === 'accepted') {
         setIsInstalled(true);
@@ -232,10 +338,7 @@ export function usePWAInstall() {
       }
       return 'dismissed';
     } catch {
-      globalDeferredPrompt = null;
-      window.__deferredPWAInstallPrompt = null;
-      setDeferredPrompt(null);
-      listeners.forEach((fn) => fn(null));
+      notifyListeners(null);
       return 'unavailable';
     }
   }, [deferredPrompt]);
@@ -248,12 +351,11 @@ export function usePWAInstall() {
   return {
     isInstallable: !!deferredPrompt,
     isInstalled,
-    isIOS,
-    isMobile,
-    isInIframe,
+    checkingPrompt,
     swReady,
     manifest,
     primaryIcon,
     install,
+    ...env,
   };
 }

@@ -14,7 +14,6 @@ import {
   Sparkles,
   Compass,
   Plus,
-  Lock,
   Sun,
   Play,
   ArrowRight,
@@ -53,7 +52,6 @@ export const CommandPaletteModal: React.FC = () => {
     setActiveTab,
     setIsWhatNowOpen,
     setIsQuickAddOpen,
-    setIsPasscodeLocked,
     setActiveFocusTaskId,
     setIsFocusRunning,
     themeMode,
@@ -147,18 +145,6 @@ export const CommandPaletteModal: React.FC = () => {
           else if (themeMode === 'oled-black') setThemeMode('light');
           else setThemeMode('indigo-dark');
           closePalette();
-        },
-      },
-      {
-        id: 'act-lock',
-        category: 'Quick Actions',
-        title: 'Lock Personal Routine OS',
-        subtitle: 'Activate privacy passcode screen immediately',
-        icon: Lock,
-        iconColor: 'text-rose-400',
-        onSelect: () => {
-          closePalette();
-          setIsPasscodeLocked(true);
         },
       }
     );
@@ -313,7 +299,7 @@ export const CommandPaletteModal: React.FC = () => {
       { id: 'routine', label: "Go to Today's Routine", desc: 'Time blocks, conflict detection & Pomodoro links', icon: Clock },
       { id: 'tasks', label: 'Go to Tasks & Kanban', desc: 'Priority matrix, subtasks & deadlines', icon: CheckSquare },
       { id: 'habits', label: 'Go to Habits Tracker', desc: 'Daily streaks & consistency heatmaps', icon: Flame },
-      { id: 'study', label: 'Go to Study & 40-Day Bootcamp', desc: 'SM-2 spaced repetition flashcards & 160 sessions', icon: GraduationCap },
+      { id: 'study', label: 'Go to Personal Study & Flashcards', desc: 'Your subjects, topics & SM-2 spaced repetition flashcards', icon: GraduationCap },
       { id: 'focus', label: 'Go to Focus Mode', desc: 'Pomodoro timer & WebAudio pink noise synthesizer', icon: Sparkles },
       { id: 'goals', label: 'Go to Strategic Goals', desc: 'Long-term, quarterly & monthly milestones', icon: Target },
       { id: 'health', label: 'Go to Health & Sleep', desc: 'Sleep hours, hydration, workouts & nutrition', icon: HeartPulse },
@@ -470,7 +456,7 @@ export const CommandPaletteModal: React.FC = () => {
                 No matching items found for &ldquo;{localQuery}&rdquo;
               </div>
               <p className="text-[11px] text-slate-500">
-                Try searching for a task title, PyTorch note, SM-2 flashcard topic, or quick command.
+                Try searching for a task title, personal note, flashcard topic, or quick command.
               </p>
             </div>
           ) : (

@@ -21,7 +21,6 @@ import {
   Edit3,
   Layers,
 } from 'lucide-react';
-import { SEED_PROFILES } from '../db/seedBootcamp';
 
 export const RoutineView: React.FC = () => {
   const {
@@ -52,7 +51,7 @@ export const RoutineView: React.FC = () => {
   const [startBlankRoutine, setStartBlankRoutine] = useState(true);
 
   const routines = useLiveQuery(() => db.routines.toArray(), []);
-  const profileList = routines && routines.length > 0 ? routines : SEED_PROFILES;
+  const profileList = routines || [];
 
   const blocks =
     useLiveQuery(
@@ -295,10 +294,10 @@ export const RoutineView: React.FC = () => {
             <button
               onClick={() => resetRoutineBlocksSection(activeProfileId)}
               className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-rose-300 bg-rose-950/50 border border-rose-500/30 rounded-lg hover:bg-rose-900/60 transition"
-              title="Reset timeline blocks to default template"
+              title="Clear all timeline blocks in this routine"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>Reset</span>
+              <span>Clear Blocks</span>
             </button>
 
             <button

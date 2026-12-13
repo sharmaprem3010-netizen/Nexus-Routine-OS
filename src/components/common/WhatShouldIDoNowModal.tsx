@@ -17,8 +17,8 @@ export const WhatShouldIDoNowModal: React.FC = () => {
     if (activeTasks.length === 0) {
       return {
         task: null,
-        title: "All current tasks completed!",
-        reason: "You have zero pending tasks. Review your 40-Day Bootcamp curriculum or take a healthy recovery break.",
+        title: "No pending tasks right now",
+        reason: "Add a new task or routine block in your personal space, or take a well-deserved break.",
         durationMinutes: 30,
         energyAlignment: "Rest & Recovery",
       };
