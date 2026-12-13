@@ -1,0 +1,7 @@
+{
+  "name": "Personal Routine OS",
+  "description": "Private, local-first personal OS with YouTube-style lecture library, markdown notes, routine builder, and AI assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
+
